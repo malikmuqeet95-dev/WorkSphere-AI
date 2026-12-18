@@ -1,0 +1,67 @@
+@'
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+.venv*/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Node.js and Next.js
+node_modules/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+credentials.json
+secrets/
+
+# Local application data
+uploads/
+storage/
+logs/
+*.log
+*.db
+*.sqlite3
+
+# AI model caches
+.cache/
+model_cache/
+huggingface_cache/
+
+# Docker persistent data
+postgres_data/
+qdrant_data/
+redis_data/
+minio_data/
+
+# Testing
+playwright-report/
+test-results/
+
+# IDE and operating system
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+Desktop.ini
+'@ | Set-Content -Path ".gitignore" -Encoding utf8
