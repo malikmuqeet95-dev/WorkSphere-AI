@@ -23,7 +23,7 @@ Status: Selected technologies; compatibility validation pending
 - TECH-015: Qdrant
 - TECH-016: Redis
 - TECH-017: Celery 5.x
-- TECH-018: MinIO and S3-compatible storage
+- TECH-018: SeaweedFS (v4.58, pinned digest) and S3-compatible storage
 - TECH-019: Groq API (Free-first LLM provider)
 - TECH-020: LangChain
 - TECH-021: LangGraph

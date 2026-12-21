@@ -53,6 +53,7 @@ postgres_data/
 qdrant_data/
 redis_data/
 minio_data/
+seaweedfs_data/
 
 # Testing
 playwright-report/
