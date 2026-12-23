@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.api.v1.endpoints.system import health
+from app.api.v1.http_security import configure_phase5_cors
 from app.api.v1.router import api_router
 from app.core.config import get_settings
 from app.core.logging import configure_logging
@@ -61,3 +62,6 @@ def create_app() -> FastAPI:
 
 
 app = create_app()
+
+# Phase 5: configure one exact-origin credentialed CORS policy.
+configure_phase5_cors(app)

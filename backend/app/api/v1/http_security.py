@@ -1,0 +1,202 @@
+"""Shared API dependency helpers and credential-safe error boundary."""
+
+import logging
+from collections.abc import Iterator
+from functools import partial
+from typing import Annotated
+from uuid import UUID, uuid4
+
+from fastapi import Depends, FastAPI, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from fastapi.routing import APIRoute
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy.engine import Engine
+from sqlalchemy.exc import OperationalError, SQLAlchemyError
+from sqlalchemy.orm import Session
+from starlette.exceptions import HTTPException
+
+from app.core.auth_config import AuthSettings, get_auth_settings
+from app.core.auth_rate_limit import RateLimited, RateUnavailable
+from app.core.http_auth_config import HttpAuthSettings, get_http_auth_settings
+from app.core.tokens import InvalidToken, decode_access
+from app.db import session as database
+from app.services import accounts, phase4
+
+logger = logging.getLogger(__name__)
+MAX_JSON_BYTES = 16 * 1024
+REFRESH_COOKIE = "worksphere_refresh"
+COOKIE_PATH = "/api/v1/auth"
+CSRF_HEADER = "X-CSRF-Protection"
+
+
+class ApiProblem(Exception):
+    def __init__(self, status: int, code: str, message: str):
+        self.status, self.code, self.message = status, code, message
+
+
+def error_response(
+    status: int, code: str, message: str, request_id: str, headers: dict | None = None
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=status,
+        content={
+            "error": {
+                "code": code,
+                "message": message,
+                "request_id": request_id,
+                "details": [],
+            }
+        },
+        headers=headers,
+    )
+
+
+async def bounded_request(request: Request) -> Request:
+    if request.method not in {"POST", "PATCH", "PUT", "DELETE"}:
+        return request
+    length = request.headers.get("content-length")
+    if length is not None:
+        if not length.isdecimal():
+            raise ApiProblem(400, "INVALID_REQUEST", "Invalid Content-Length.")
+        if int(length) > MAX_JSON_BYTES:
+            raise ApiProblem(
+                413, "REQUEST_TOO_LARGE", "Request body exceeds the limit."
+            )
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > MAX_JSON_BYTES:
+            raise ApiProblem(
+                413, "REQUEST_TOO_LARGE", "Request body exceeds the limit."
+            )
+        body.extend(chunk)
+    received = False
+
+    async def receive():
+        nonlocal received
+        if not received:
+            received = True
+            return {"type": "http.request", "body": bytes(body), "more_body": False}
+        return await request.receive()
+
+    return Request(request.scope, receive=receive)
+
+
+class SecureRoute(APIRoute):
+    """Only used on small JSON API routes; never use on future upload/SSE routes."""
+
+    def get_route_handler(self):
+        original = super().get_route_handler()
+
+        async def handler(request: Request) -> Response:
+            request_id = str(uuid4())
+            error = partial(error_response, request_id=request_id)
+            try:
+                response = await original(await bounded_request(request))
+            except ApiProblem as exc:
+                response = error(exc.status, exc.code, exc.message)
+            except RequestValidationError:
+                # FastAPI's default error includes rejected input (e.g. passwords).
+                response = error(422, "VALIDATION_ERROR", "Invalid request data.")
+            except (InvalidToken, accounts.InvalidCredentials, phase4.Unauthorized):
+                response = error(
+                    401,
+                    "UNAUTHENTICATED",
+                    "Authentication is required or invalid.",
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
+            except (accounts.DuplicateEmail, phase4.Conflict):
+                response = error(
+                    409, "CONFLICT", "The operation conflicts with existing data."
+                )
+            except phase4.NotFound:
+                response = error(404, "NOT_FOUND", "Resource not found.")
+            except phase4.Forbidden:
+                response = error(403, "FORBIDDEN", "Administrator permission required.")
+            except RateLimited as exc:
+                response = error(
+                    429,
+                    "RATE_LIMITED",
+                    "Too many requests. Try again later.",
+                    headers={"Retry-After": str(exc.retry_after)},
+                )
+            except (RateUnavailable, OperationalError):
+                response = error(
+                    503, "DEPENDENCY_UNAVAILABLE", "Service temporarily unavailable."
+                )
+            except HTTPException as exc:
+                response = error(exc.status_code, "HTTP_ERROR", "Request rejected.")
+            except SQLAlchemyError:
+                logger.error("Database operation failed; request_id=%s", request_id)
+                response = error(500, "INTERNAL_ERROR", "Internal server error.")
+            except Exception:
+                # Do not log exception strings, request bodies,
+                # headers, or SQL bind values.
+                logger.error("API operation failed; request_id=%s", request_id)
+                response = error(500, "INTERNAL_ERROR", "Internal server error.")
+            response.headers["Cache-Control"] = "no-store"
+            response.headers["X-Request-ID"] = request_id
+            return response
+
+        return handler
+
+
+def get_api_db() -> Iterator[Session]:
+    getter = getattr(database, "get_engine", None)
+    engine = getter() if callable(getter) else getattr(database, "engine", None)
+    if not isinstance(engine, Engine):
+        raise RuntimeError("Synchronous PostgreSQL engine required")
+    with Session(engine) as db:
+        yield db
+
+
+Db = Annotated[Session, Depends(get_api_db)]
+AuthConfig = Annotated[AuthSettings, Depends(get_auth_settings)]
+HttpConfig = Annotated[HttpAuthSettings, Depends(get_http_auth_settings)]
+bearer = HTTPBearer(auto_error=False)
+
+
+def authenticated_user(
+    db: Db,
+    settings: AuthConfig,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+) -> UUID:
+    if credentials is None:
+        raise InvalidToken("Bearer token required")
+    uid = decode_access(credentials.credentials, settings)
+    # The service owns a short read transaction and validates active account.
+    # Subsequent business services open their own transaction and check again.
+    accounts.profile(db, uid)
+    return uid
+
+
+Actor = Annotated[UUID, Depends(authenticated_user)]
+
+
+def require_browser_origin(request: Request, settings: HttpConfig) -> None:
+    if request.headers.getlist("origin") not in [
+        [origin] for origin in settings.origins
+    ] or request.headers.getlist(CSRF_HEADER) != ["1"]:
+        raise ApiProblem(
+            403, "CSRF_REJECTED", "Untrusted origin or missing CSRF header."
+        )
+
+
+def configure_phase5_cors(app: FastAPI) -> None:
+    """Call once at app construction, replacing any old CORS policy."""
+    settings = get_http_auth_settings()
+    # Remove only existing CORS middleware; preserve all other middleware.
+    if app.middleware_stack is not None:
+        raise RuntimeError("Configure CORS before application startup")
+    app.user_middleware[:] = [
+        m for m in app.user_middleware if m.cls is not CORSMiddleware
+    ]
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.origins,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", CSRF_HEADER],
+        expose_headers=["X-Request-ID", "Retry-After"],
+    )

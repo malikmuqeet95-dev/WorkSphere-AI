@@ -7,3 +7,4 @@ boto3
 sqlalchemy>=2,<3
 psycopg[binary]>=3,<4
 alembic>=1,<2
+-r requirements-phase5.inredis>=5,<8
