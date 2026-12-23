@@ -4,7 +4,7 @@ Version: 1.0
 Checkpoint: P02-S03
 Status: Proposed design baseline
 Base path: /api/v1
-Total endpoints: 38
+Total endpoints: 40
 
 ## 1. API conventions
 
@@ -29,6 +29,7 @@ Total endpoints: 38
 - **API-AUTH-003** | POST | /auth/refresh | Refresh session | Rotate session tokens
 - **API-AUTH-004** | POST | /auth/logout | Refresh session | Revoke session
 - **API-AUTH-005** | GET | /auth/me | Authenticated | Current user profile
+- **API-AUTH-006** | PATCH | /auth/me | Authenticated | Update own full name
 
 ### Workspaces
 
@@ -54,6 +55,10 @@ Total endpoints: 38
 - **API-JOB-001** | GET | /workspaces/{wid}/jobs | Admin | List ingestion jobs
 - **API-JOB-002** | GET | /workspaces/{wid}/jobs/{jid} | Member | Get processing status
 
+### Knowledge Search
+
+- **API-RAG-001** | POST | /workspaces/{wid}/search | Member | Search ranked authorized passages
+
 ### Conversations & Chat
 
 - **API-CHAT-001** | POST | /workspaces/{wid}/conversations | Member | Create conversation
@@ -68,8 +73,8 @@ Total endpoints: 38
 
 - **API-AGT-001** | POST | /workspaces/{wid}/agent-runs | Member | Start agent workflow
 - **API-AGT-002** | GET | /workspaces/{wid}/agent-runs | Member | List own runs
-- **API-AGT-003** | GET | /workspaces/{wid}/agent-runs/{rid} | Owner or Admin | Get execution status
-- **API-AGT-004** | POST | /workspaces/{wid}/agent-runs/{rid}/approvals/{aid}/decision | Admin | Approve or reject protected action
+- **API-AGT-003** | GET | /workspaces/{wid}/agent-runs/{rid} | Owner | Get execution status
+- **API-AGT-004** | POST | /workspaces/{wid}/agent-runs/{rid}/approvals/{aid}/decision | Owner | Approve or reject own authorized protected action
 
 ### Internal Requests
 
@@ -95,6 +100,7 @@ Authentication:
 - Refresh: rotate refresh session and return a new access token.
 - Logout: revoke session, clear cookie, return 204.
 - Me: return authenticated public user profile.
+- Update me: accept full_name only; validate and return public profile. Email/password change is not part of this contract.
 
 Workspaces:
 - Create: name and optional description. Return 201 with workspace metadata; creator becomes ADMIN in the same transaction.
@@ -113,12 +119,17 @@ Documents:
 Jobs:
 - Return id, document_id, status, attempt_count, timestamps and safe error information.
 
+Knowledge search:
+- Request: query (nonblank, bounded), limit (default 5, maximum 20).
+- Response: authorized ranked passages with document_id, chunk_id, source_locator, and text; no generated answer.
+- Enforce active membership, READY document state, generation matching and bounded retrieval.
+
 Conversations:
 - Create: optional title. Return 201 with conversation metadata.
 - Update: title. Return updated conversation.
 - Delete: return 204 after authorized relational cleanup.
 - Message history: paginated messages with citation metadata.
-- Stream request: content and client_request_id.
+- Stream request: content and UUID client_request_id. Persist one USER and one ASSISTANT record per request. Reject reuse with different content; retry behavior must not duplicate messages.
 - Stream response: text/event-stream.
 - SSE events: start, delta, citations, done, error.
 - start includes message_id; delta includes text; citations includes source records; done includes final status; error includes safe error code and message.
@@ -134,6 +145,8 @@ Agent workflows:
 - Approval response: 202 with approval_id, status and run_status.
 - Protected action payload comes from stored approval, never from the decision request.
 - Duplicate requests must not create duplicate protected actions.
+- Active run owners may decide only currently authorized actions. Admin audit does not grant access to private run payloads.
+- Expired pending approvals terminate as REJECTED with reason EXPIRED; expired decisions do not execute actions. Conflicting decisions return 409.
 
 Internal requests:
 - Return id, title, description, status and created_at for authorized workspace records.

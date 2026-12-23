@@ -62,6 +62,7 @@ Workers must check document state before indexing.
 Exclude non-READY documents from retrieval.
 Clean partial index writes before incompatible reprocessing.
 Document deletion must prevent stale worker writes.
+Carry document index_generation into job, chunk and Qdrant records. Reconcile publication and expired leases; reject stale generation writes and clean stale points.
 Mark READY only after successful persistence and indexing.
 
 ## 2. Conversational RAG Pipeline
@@ -209,7 +210,7 @@ Execution failures transition to FAILED.
 
 Bind approval to the immutable proposed action.
 Persist the action payload and its integrity hash.
-Revalidate administrator permissions at decision time.
+Revalidate active run ownership, workspace membership and permission for the specific action at decision time.
 Revalidate relevant permissions before execution.
 Reject expired or already consumed approvals.
 Use unique approval references and database transactions

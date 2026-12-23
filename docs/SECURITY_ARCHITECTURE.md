@@ -58,8 +58,8 @@ Initial configuration:
 | Ask RAG questions | Yes | Yes |
 | Start agent workflows | Yes | Yes |
 | View own agent runs | Yes | Yes |
-| Review workspace agent runs | Yes | No |
-| Approve protected actions | Yes | No |
+| Review safe workspace workflow audit metadata | Yes | No |
+| Approve own authorized protected actions | Yes | Yes |
 | View internal requests | Yes | Yes |
 | View usage analytics | Yes | No |
 | View audit logs | Yes | No |

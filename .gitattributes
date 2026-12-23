@@ -1,5 +1,4 @@
-@'
-* text=auto
+﻿* text=auto
 
 *.py text eol=lf
 *.js text eol=lf
@@ -16,4 +15,3 @@ Dockerfile text eol=lf
 *.png binary
 *.jpg binary
 *.pdf binary
-'@ | Set-Content -Path ".gitattributes" -Encoding utf8

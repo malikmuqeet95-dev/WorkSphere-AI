@@ -1,6 +1,9 @@
-﻿fastapi
+fastapi
 uvicorn[standard]
 pydantic>=2,<3
 pydantic-settings>=2,<3
 python-dotenv
 boto3
+sqlalchemy>=2,<3
+psycopg[binary]>=3,<4
+alembic>=1,<2

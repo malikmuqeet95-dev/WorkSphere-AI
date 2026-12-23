@@ -138,6 +138,8 @@ Trade-off: Requires container maintenance and CI configuration.
 
 These refinements must be incorporated into the physical schema and API contracts before their implementation. Additional persistence tables require a documented design change.
 
+Phase 4 Step 3: physical refinements and remaining runtime obligations are recorded in STEP3_SCHEMA_REVIEW.md. REF-005 remains open until Phase 10 checkpointer selection.
+
 ## 3. Scope Protection
 
 Retain the original 80 functional requirements, 40 non-functional requirements, 21 deferred features and 25 release acceptance criteria.

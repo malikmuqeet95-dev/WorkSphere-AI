@@ -67,6 +67,8 @@ Revocable authentication sessions
 | expires_at | TIMESTAMPTZ | NOT NULL |
 | revoked_at | TIMESTAMPTZ | Nullable |
 | created_at | TIMESTAMPTZ | NOT NULL |
+| family_id | UUID | NOT NULL; indexed |
+| rotated_from_id | UUID | Nullable UNIQUE; same user/family self FK |
 
 ### DB-005: documents
 
@@ -85,6 +87,7 @@ Uploaded document metadata
 | status | VARCHAR(20) | Document state |
 | created_at | TIMESTAMPTZ | NOT NULL |
 | updated_at | TIMESTAMPTZ | NOT NULL |
+| index_generation | INTEGER | NOT NULL; default 1; positive |
 
 ### DB-006: document_chunks
 
@@ -100,6 +103,9 @@ Canonical parsed text and citation metadata
 | source_locator | JSONB | Page / section / row |
 | metadata | JSONB | NOT NULL |
 | created_at | TIMESTAMPTZ | NOT NULL |
+| workspace_id | UUID | NOT NULL; scoped document FK |
+| index_generation | INTEGER | NOT NULL; positive |
+| embedding_version | VARCHAR(100) | NOT NULL |
 
 ### DB-007: ingestion_jobs
 
@@ -116,6 +122,11 @@ Persistent document processing status
 | created_at | TIMESTAMPTZ | NOT NULL |
 | started_at | TIMESTAMPTZ | Nullable |
 | finished_at | TIMESTAMPTZ | Nullable |
+| workspace_id | UUID | NOT NULL; scoped document FK |
+| index_generation | INTEGER | NOT NULL; positive |
+| published_at | TIMESTAMPTZ | Nullable |
+| lease_token | UUID | Nullable; required while RUNNING |
+| lease_expires_at | TIMESTAMPTZ | Nullable; required while RUNNING |
 
 ### DB-008: conversations
 
@@ -142,6 +153,8 @@ Persisted conversation messages
 | content | TEXT | NOT NULL |
 | status | VARCHAR(20) | Message state |
 | created_at | TIMESTAMPTZ | NOT NULL |
+| workspace_id | UUID | NOT NULL; scoped conversation FK |
+| client_request_id | UUID | NOT NULL; per-role idempotency |
 
 ### DB-010: message_citations
 
@@ -156,6 +169,7 @@ Evidence attached to AI answers
 | source_label | TEXT | NOT NULL |
 | source_locator | JSONB | NOT NULL |
 | is_valid | BOOLEAN | NOT NULL |
+| workspace_id | UUID | NOT NULL; scoped message/chunk FKs |
 
 ### DB-011: agent_runs
 
@@ -188,6 +202,11 @@ Human decisions for protected actions
 | decided_by | UUID | Nullable FK → users |
 | decided_at | TIMESTAMPTZ | Nullable |
 | created_at | TIMESTAMPTZ | NOT NULL |
+| workspace_id | UUID | NOT NULL; scoped run FK |
+| action_sha256 | CHAR(64) | NOT NULL; lowercase hex |
+| expires_at | TIMESTAMPTZ | NOT NULL |
+| consumed_at | TIMESTAMPTZ | Nullable; only after approval |
+| decision_reason | VARCHAR(100) | Nullable; EXPIRED for system expiry |
 
 ### DB-013: internal_requests
 
@@ -273,7 +292,10 @@ erDiagram
 - documents: unique (workspace_id, sha256) for retained document records.
 - document_chunks: unique (document_id, chunk_index).
 - ingestion_jobs: partial unique index on document_id for active jobs.
+- messages: unique (conversation_id, role, client_request_id).
 - message_citations: unique (message_id, citation_index).
+- refresh_tokens: unique rotated_from_id; composite same-user/family predecessor FK.
+- Workspace-scoped child records use composite foreign keys; see STEP3_SCHEMA_REVIEW.md.
 - agent_runs: unique (workspace_id, user_id, idempotency_key).
 - internal_requests: unique agent_approval_id.
 - Index all frequently queried foreign keys.
@@ -295,7 +317,7 @@ Workspace role: ADMIN, MEMBER.
 Collection: worksphere_chunks_v1.
 Point ID: canonical document chunk UUID.
 Named vectors: dense and sparse.
-Payload: workspace_id, document_id, chunk_id, chunk_index, embedding_version.
+Payload: workspace_id, document_id, chunk_id, chunk_index, embedding_version, index_generation.
 Payload indexes: workspace_id and document_id.
 Every retrieval operation requires a workspace filter.
 Embedding dimensions are determined by the selected model.
@@ -323,7 +345,7 @@ Objects are private and accessed only after authorization.
 Mark documents DELETING before removing derived data.
 Exclude non-READY documents from retrieval results.
 Invalidate citations and caches associated with deleted documents.
-Set deleted citation chunk references to NULL and mark citations invalid.
+Explicitly set affected citation chunk references to NULL and mark citations invalid in a transaction before removing chunks. The scoped chunk FK uses RESTRICT.
 Remove Qdrant points and object storage files with retryable operations.
 Remove canonical chunks and document metadata after cleanup succeeds.
 Prevent workers from reindexing deleted or deleting documents.
@@ -336,4 +358,6 @@ Use transactions for relational changes and idempotent reconciliation for cross-
 This is a proposed logical schema, not an executed migration.
 Exact defaults, constraint names, transaction boundaries, LangGraph checkpoint persistence and retention policies will be finalized before implementation.
 No database or table creation is claimed.
+
+Phase 4 Step 3 physical refinements: see STEP3_SCHEMA_REVIEW.md and ORM metadata. Migrations and live enforcement remain pending.
 
