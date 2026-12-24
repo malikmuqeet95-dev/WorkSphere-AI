@@ -9,3 +9,5 @@ psycopg[binary]>=3,<4
 alembic>=1,<2
 -r requirements-phase5.in
 -r requirements-phase7.in
+
+httpx==0.29.0

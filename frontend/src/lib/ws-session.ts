@@ -33,7 +33,7 @@ export type RegisterInput = LoginInput & { full_name: string };
 export type RequestOptions = {
   method?: "GET" | "POST" | "PATCH" | "DELETE";
   body?: unknown;
-  response?: "blob";
+  response?: "blob" | "stream";
   token?: string;
   cookie?: boolean;
   csrf?: boolean;
@@ -115,7 +115,7 @@ export function createTransport(
     ) {
       throw new Error("API path escapes base URL");
     }
-    const headers = new Headers({ Accept: "application/json" });
+    const headers = new Headers({ Accept: options.response === "stream" ? "text/event-stream" : "application/json" });
     const multipart = options.body instanceof FormData;
     if (options.body !== undefined && !multipart)
       headers.set("Content-Type", "application/json");
@@ -140,6 +140,13 @@ export function createTransport(
     } catch (error) {
       if (options.signal?.aborted) throw error;
       throw new ApiError(0, "NETWORK_ERROR", "Unable to reach the API.");
+    }
+    if (response.ok && options.response === "stream") {
+      if (!response.body || !response.headers.get("Content-Type")?.toLowerCase().startsWith("text/event-stream")) {
+        await response.body?.cancel().catch(() => {});
+        throw new ApiError(0, "INVALID_RESPONSE", "Invalid streaming response.");
+      }
+      return response.body as T;
     }
     if (response.status === 204) return undefined as T;
     if (response.ok && options.response === "blob") {
@@ -351,6 +358,9 @@ export class SessionClient {
         ...options,
         token: originalToken,
       });
+      if (options.response === "stream" && this.generation !== generation) {
+        await (data as ReadableStream<Uint8Array>).cancel().catch(() => {});
+      }
       this.check(generation);
       return data;
     } catch (error) {
@@ -372,6 +382,9 @@ export class SessionClient {
           ...options,
           token: this.access,
         });
+        if (options.response === "stream" && this.generation !== generation) {
+          await (data as ReadableStream<Uint8Array>).cancel().catch(() => {});
+        }
         this.check(generation);
         return data;
       } catch (retryError) {

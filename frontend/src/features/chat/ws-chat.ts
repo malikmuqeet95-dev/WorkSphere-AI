@@ -111,3 +111,22 @@ export async function getMessages(
 export function validCitations(message: ChatMessage) {
   return (message.citations ?? []).filter((c) => c.is_valid);
 }
+
+export async function createConversation(client: SessionClient, wid: string) {
+  return client.request<Conversation>(base(wid), { method: "POST", body: {} });
+}
+
+export async function renameConversation(client: SessionClient, wid: string, cid: string, title: string) {
+  return client.request<Conversation>(`${base(wid)}/${encodeURIComponent(cid)}`, { method: "PATCH", body: { title } });
+}
+
+export async function deleteConversation(client: SessionClient, wid: string, cid: string) {
+  await client.request<void>(`${base(wid)}/${encodeURIComponent(cid)}`, { method: "DELETE" });
+}
+
+export function sendMessage(client: SessionClient, wid: string, cid: string, content: string, id: string, signal: AbortSignal) {
+  return client.request<ReadableStream<Uint8Array>>(
+    `${base(wid)}/${encodeURIComponent(cid)}/messages/stream`,
+    { method: "POST", body: { content, client_request_id: id }, response: "stream", signal },
+  );
+}
