@@ -1,0 +1,10 @@
+FROM python:3.12-slim
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+WORKDIR /app
+COPY requirements.in requirements-phase5.in requirements-phase7.in ./
+RUN pip install --no-cache-dir -r requirements.in
+RUN useradd --create-home --uid 10001 worker && mkdir -p /model-cache && chown worker:worker /model-cache
+ENV FASTEMBED_CACHE_PATH=/model-cache HF_HOME=/model-cache/hf
+COPY app ./app
+USER worker
+CMD ["python", "-m", "app.ingestion.worker_entry"]

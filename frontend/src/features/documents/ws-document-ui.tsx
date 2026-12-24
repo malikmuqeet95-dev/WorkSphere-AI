@@ -15,9 +15,14 @@ import { invalidateDocuments, queryKeys } from "../../lib/ws-query-core";
 import {
   availableIntents,
   documentIntent,
+  uploadDocument,
+  downloadDocument,
+  type DocumentQueued,
   documentStatus,
   fileSize,
   getDocument,
+  getJob,
+  processingActive,
   listDocuments,
   type DocumentIntent,
   type DocumentRecord,
@@ -49,9 +54,12 @@ function DocumentDetails({
   const [confirm, setConfirm] = useState<DocumentIntent | null>(null);
   const [message, setMessage] = useState("");
   const [failure, setFailure] = useState("");
+  const [latestJob, setLatestJob] = useState<string | null>(null);
   const detail = useQuery({
     queryKey: queryKeys.document(uid, wid, did),
     queryFn: ({ signal }) => getDocument(client, wid, did, signal),
+    refetchInterval: (query) =>
+      query.state.data && processingActive(query.state.data.status) ? 2000 : false,
   });
   const change = useMutation({
     mutationFn: (intent: DocumentIntent) =>
@@ -69,7 +77,8 @@ function DocumentDetails({
     setFailure("");
     setMessage("");
     try {
-      await change.mutateAsync(intent);
+      const result = await change.mutateAsync(intent);
+      if ("job_id" in result) setLatestJob(result.job_id);
       setConfirm(null);
       setMessage(
         intent === "delete"
@@ -82,6 +91,19 @@ function DocumentDetails({
     }
   }
   const doc = detail.isError ? undefined : detail.data;
+  const download = useMutation({
+    mutationFn: () => downloadDocument(client, wid, did),
+    onSuccess: (blob) => {
+      if (!doc) return;
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = doc.filename;
+      anchor.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    },
+    onError: (error) => setFailure(errorMessage(error)),
+  });
   return (
     <section className={styles.panel} aria-labelledby="doc-detail-heading">
       <div className={styles.panelHead}>
@@ -126,13 +148,14 @@ function DocumentDetails({
               <dd>{formatDate(doc.updated_at)}</dd>
             </div>
           </dl>
+          {latestJob && <JobProgress wid={wid} jid={latestJob} />}
           {message && <Notice>{message}</Notice>}
           {failure && <Notice error>{failure}</Notice>}
           <div className={extra.actions}>
             <button
-              disabled
+              disabled={download.isPending || doc.status === "DELETING"}
               className={styles.secondary}
-              title="Available after Phase 7"
+              onClick={() => { setFailure(""); download.mutate(); }}
             >
               Download
             </button>
@@ -190,6 +213,21 @@ function DocumentDetails({
   );
 }
 
+function JobProgress({ wid, jid }: { wid: string; jid: string }) {
+  const { client, state } = useAuth();
+  const job = useQuery({
+    queryKey: ["phase7-job", state.user?.id, wid, jid],
+    queryFn: ({ signal }) => getJob(client, wid, jid, signal),
+    refetchInterval: (query) => {
+      const status = query.state.data?.status;
+      return status === "SUCCEEDED" || status === "FAILED" || query.state.error ? false : 2000;
+    },
+  });
+  if (job.isError) return <Notice>Job status unavailable. Refresh documents for current state.</Notice>;
+  if (job.isPending) return <Loading label="Loading ingestion status…" />;
+  return <Notice>Job: {job.data.status} · Attempts: {job.data.attempt_count}{job.data.error_code ? ` · ${job.data.error_code}` : ""}</Notice>;
+}
+
 function DocumentRows({
   records,
   select,
@@ -226,9 +264,27 @@ export function DocumentManager({ wid }: { wid: string }) {
   const [offset, setOffset] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
   const limit = 20;
+  const cache = useQueryClient();
+  const [file, setFile] = useState<File | null>(null);
+  const [receipt, setReceipt] = useState<DocumentQueued | null>(null);
+  const [uploadError, setUploadError] = useState("");
+  const [pickerKey, setPickerKey] = useState(0);
+  const upload = useMutation({
+    mutationFn: (selected: File) => uploadDocument(client, wid, selected),
+    onSuccess: (result) => {
+      setReceipt(result);
+      setFile(null);
+      setPickerKey((value) => value + 1);
+      setOffset(0);
+      void invalidateDocuments(cache, uid, wid);
+    },
+    onError: (error) => setUploadError(errorMessage(error)),
+  });
   const documents = useQuery({
     queryKey: queryKeys.documentList(uid, wid, offset, limit),
     queryFn: ({ signal }) => listDocuments(client, wid, offset, limit, signal),
+    refetchInterval: (query) => query.state.data?.items.some((item) =>
+      processingActive(item.status)) ? 2000 : false,
   });
   const permissions = useWorkspaceAdmin(wid, true);
   const admin =
@@ -257,15 +313,33 @@ export function DocumentManager({ wid }: { wid: string }) {
             >
               Refresh
             </button>
-            <button className={styles.primary} disabled>
-              + Upload document
-            </button>
+
           </div>
         </div>
-        <Notice>
-          File upload, download and background processing will be connected in
-          Phase 7. Existing document metadata is live.
-        </Notice>
+        {admin && (
+          <form className={extra.stack} onSubmit={(event) => {
+            event.preventDefault();
+            if (!file || upload.isPending) return;
+            setUploadError("");
+            setReceipt(null);
+            if (file.size === 0 || file.size > 20 * 1024 * 1024) {
+              setUploadError("Choose a non-empty file of at most 20 MiB.");
+              return;
+            }
+            upload.mutate(file);
+          }}>
+            <label htmlFor="ws-upload">Choose a PDF, DOCX, TXT or CSV (max 20 MiB)</label>
+            <input key={pickerKey} id="ws-upload" type="file" accept=".pdf,.docx,.txt,.csv"
+              disabled={upload.isPending} onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
+            <button type="submit" className={styles.primary} disabled={!file || upload.isPending}>
+              {upload.isPending ? "Uploading…" : "Upload document"}
+            </button>
+          </form>
+        )}
+        {uploadError && <Notice error>{uploadError}</Notice>}
+        {receipt && <Notice>Uploaded {receipt.filename}. Job ID: {receipt.job_id}</Notice>}
+        {receipt && <JobProgress wid={wid} jid={receipt.job_id} />}
+        <Notice>Documents are processed in the background. Ready means text chunks and vectors were successfully indexed.</Notice>
         {permissions.isError && (
           <Notice error>
             Document management permissions could not be verified. Actions are
@@ -295,7 +369,7 @@ export function DocumentManager({ wid }: { wid: string }) {
             <p>
               {page?.total
                 ? "Return to the first page."
-                : "Documents added after ingestion is connected will appear here."}
+                : "Uploaded documents will appear here."}
             </p>
           </Empty>
         )}

@@ -1,0 +1,8 @@
+python-multipart==0.0.37
+celery[redis]==5.7.0
+redis==7.4.1
+pymupdf==1.28.2
+python-docx==1.2.0
+fastembed==0.7.4
+qdrant-client==1.13.3
+tokenizers==0.23.3

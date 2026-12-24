@@ -1,11 +1,13 @@
-"""Document metadata and intent routes; no raw uploads/downloads until Phase 7."""
+"""Document metadata and durable retry/deletion intent routes."""
 
+import logging
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Query
 
 from app.api.v1.http_security import Actor, Db, SecureRoute
+from app.ingestion.dispatch import publish_delete, publish_job
 from app.schemas.phase4 import (
     DocumentDeletion,
     DocumentQueued,
@@ -19,6 +21,7 @@ router = APIRouter(
     prefix="/workspaces/{wid}/documents", tags=["documents"], route_class=SecureRoute
 )
 Paging = Annotated[Pagination, Query()]
+logger = logging.getLogger(__name__)
 
 
 @router.get("", response_model=Page[DocumentView])
@@ -33,9 +36,19 @@ def get_document(wid: UUID, did: UUID, db: Db, actor: Actor):
 
 @router.delete("/{did}", status_code=202, response_model=DocumentDeletion)
 def delete_document(wid: UUID, did: UUID, db: Db, actor: Actor):
-    return phase4.request_document_deletion(db, actor, wid, did)
+    result = phase4.request_document_deletion(db, actor, wid, did)
+    try:
+        publish_delete(wid, did)
+    except Exception:
+        logger.warning("Deletion publication deferred")
+    return result
 
 
 @router.post("/{did}/retry", status_code=202, response_model=DocumentQueued)
 def retry_document(wid: UUID, did: UUID, db: Db, actor: Actor):
-    return phase4.retry_document(db, actor, wid, did)
+    result = phase4.retry_document(db, actor, wid, did)
+    try:
+        publish_job(result.job_id)
+    except Exception:
+        logger.warning("Retry publication deferred")
+    return result

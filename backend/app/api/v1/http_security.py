@@ -84,7 +84,10 @@ async def bounded_request(request: Request) -> Request:
 
 
 class SecureRoute(APIRoute):
-    """Only used on small JSON API routes; never use on future upload/SSE routes."""
+    """Credential-safe error boundary; default limit remains small JSON."""
+
+    async def prepare_request(self, request: Request) -> Request:
+        return await bounded_request(request)
 
     def get_route_handler(self):
         original = super().get_route_handler()
@@ -93,7 +96,7 @@ class SecureRoute(APIRoute):
             request_id = str(uuid4())
             error = partial(error_response, request_id=request_id)
             try:
-                response = await original(await bounded_request(request))
+                response = await original(await self.prepare_request(request))
             except ApiProblem as exc:
                 response = error(exc.status, exc.code, exc.message)
             except RequestValidationError:

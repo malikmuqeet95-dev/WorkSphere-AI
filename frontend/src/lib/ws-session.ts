@@ -33,6 +33,7 @@ export type RegisterInput = LoginInput & { full_name: string };
 export type RequestOptions = {
   method?: "GET" | "POST" | "PATCH" | "DELETE";
   body?: unknown;
+  response?: "blob";
   token?: string;
   cookie?: boolean;
   csrf?: boolean;
@@ -74,6 +75,8 @@ export function errorMessage(error: unknown): string {
       return "This resource is unavailable or you no longer have access.";
     if (error.status === 409)
       return "This action conflicts with an existing record.";
+    if (error.status === 413) return "File exceeds the 20 MiB limit.";
+    if (error.status === 415) return "Choose a PDF, DOCX, TXT or CSV file.";
     if (error.status === 422)
       return "Please check the information you entered.";
   }
@@ -113,7 +116,8 @@ export function createTransport(
       throw new Error("API path escapes base URL");
     }
     const headers = new Headers({ Accept: "application/json" });
-    if (options.body !== undefined)
+    const multipart = options.body instanceof FormData;
+    if (options.body !== undefined && !multipart)
       headers.set("Content-Type", "application/json");
     if (options.csrf) headers.set("X-CSRF-Protection", "1");
     if (options.token) headers.set("Authorization", "Bearer " + options.token);
@@ -123,7 +127,11 @@ export function createTransport(
         method: options.method ?? "GET",
         headers,
         body:
-          options.body === undefined ? undefined : JSON.stringify(options.body),
+          options.body === undefined
+            ? undefined
+            : multipart
+              ? (options.body as FormData)
+              : JSON.stringify(options.body),
         credentials: options.cookie ? "include" : "omit",
         cache: "no-store",
         redirect: "error",
@@ -134,6 +142,11 @@ export function createTransport(
       throw new ApiError(0, "NETWORK_ERROR", "Unable to reach the API.");
     }
     if (response.status === 204) return undefined as T;
+    if (response.ok && options.response === "blob") {
+      if (!response.headers.get("Content-Type")?.startsWith("application/octet-stream"))
+        throw new ApiError(0, "INVALID_RESPONSE", "Invalid download response.");
+      return (await response.blob()) as T;
+    }
     let data: unknown;
     try {
       data = await response.json();

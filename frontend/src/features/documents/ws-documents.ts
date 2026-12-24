@@ -60,6 +60,36 @@ export async function documentIntent(
       });
 }
 
+export function uploadDocument(client: SessionClient, wid: string, file: File) {
+  const body = new FormData();
+  body.append("file", file);
+  return client.request<DocumentQueued>(root(wid), { method: "POST", body });
+}
+export function downloadDocument(client: SessionClient, wid: string, did: string) {
+  return client.request<Blob>(record(wid, did) + "/download", { response: "blob" });
+}
+
+export type JobRecord = {
+  id: string;
+  document_id: string;
+  status: "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED";
+  attempt_count: number;
+  index_generation: number;
+  error_code: string | null;
+  error_message: string | null;
+};
+
+export function getJob(client: SessionClient, wid: string, jid: string, signal?: AbortSignal) {
+  return client.request<JobRecord>(
+    `/workspaces/${encodeURIComponent(wid)}/jobs/${encodeURIComponent(jid)}`,
+    { signal },
+  );
+}
+
+export function processingActive(status: string) {
+  return ["PENDING", "PROCESSING", "DELETING"].includes(status);
+}
+
 const labels: Record<string, string> = {
   PENDING: "Pending",
   PROCESSING: "Processing",
