@@ -14,11 +14,13 @@ from redis import Redis
 from sqlalchemy.orm import sessionmaker
 from starlette.concurrency import run_in_threadpool
 
+from app.api.v1.endpoints.grounded_stream import relay_grounded
 from app.api.v1.http_security import Actor, ApiProblem, AuthConfig, Db, SecureRoute
 from app.core.auth_rate_limit import consume, counter_key, get_rate_redis
 from app.llm.config import LLMSettings, get_llm_settings
 from app.llm.errors import LLMError
 from app.llm.streaming import Delta, Finished, stream_answer
+from app.llm.structured import generate_structured
 from app.llm.types import Usage
 from app.schemas.phase4 import Page, Pagination
 from app.schemas.phase8 import (
@@ -29,7 +31,7 @@ from app.schemas.phase8 import (
     SendMessage,
     UsageSummary,
 )
-from app.services import chat
+from app.services import chat, grounded
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/workspaces/{wid}", tags=["chat"], route_class=SecureRoute)
@@ -78,7 +80,10 @@ async def relay(turn, settings, factory, generate: Callable):
     if turn.replay is not None:
         yield sse("start", {"message_id": message_id})
         yield sse("delta", {"text": turn.replay})
-        yield sse("citations", {"sources": []})
+        yield sse(
+            "citations",
+            {"sources": [c.model_dump(mode="json") for c in turn.replay_citations]},
+        )
         yield sse("done", {"status": "COMPLETED"})
         return
     started = monotonic()
@@ -159,6 +164,14 @@ def get_stream_generator():
     return stream_answer
 
 
+def get_grounding_preparer():
+    return grounded.prepare
+
+
+def get_grounded_generator():
+    return generate_structured
+
+
 @router.post(
     "/conversations/{cid}/messages/stream",
     response_class=StreamingResponse,
@@ -174,6 +187,8 @@ def stream(
     auth: AuthConfig,
     rate: Annotated[Redis, Depends(get_rate_redis)],
     generate: Annotated[Callable, Depends(get_stream_generator)],
+    prepare: Annotated[Callable, Depends(get_grounding_preparer)],
+    generate_grounded: Annotated[Callable, Depends(get_grounded_generator)],
 ):
     # Rate limit even replays; no charge or LLM call on replay.
     consume(rate, counter_key(auth, "chat-user", str(actor)), maximum=10, seconds=60)
@@ -181,8 +196,13 @@ def stream(
     if turn is None:
         raise ApiProblem(503, "LLM_DISABLED", "Generation is not configured.")
     factory = sessionmaker(bind=db.get_bind(), expire_on_commit=False)
+    response = (
+        relay_grounded(turn, settings, factory, prepare, generate_grounded)
+        if turn.mode == "knowledge" and turn.replay is None
+        else relay(turn, settings, factory, generate)
+    )
     return StreamingResponse(
-        relay(turn, settings, factory, generate),
+        response,
         media_type="text/event-stream",
         headers={"X-Accel-Buffering": "no", "Cache-Control": "no-store"},
     )

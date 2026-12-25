@@ -19,7 +19,7 @@ line-ending = "lf"
 [tool.pytest.ini_options]
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
-pythonpath = ["."]
+pythonpath = [".", "tests"]
 addopts = "-ra"
 asyncio_mode = "auto"
 

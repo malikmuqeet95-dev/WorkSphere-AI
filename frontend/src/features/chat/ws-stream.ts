@@ -16,6 +16,7 @@ export async function consumeChatStream(
   let started = false;
   let done = false;
   let answerLength = 0;
+  let receivedCitations = false;
   let received = 0;
   const cancel = () => { void reader.cancel().catch(() => {}); };
   signal?.addEventListener("abort", cancel, { once: true });
@@ -33,12 +34,23 @@ export async function consumeChatStream(
     const value = parsed as Record<string, unknown>;
     if (event === "start" && !started && typeof value.message_id === "string") {
       started = true;
-    } else if (event === "delta" && started && typeof value.text === "string") {
+    } else if (event === "delta" && started && !receivedCitations && typeof value.text === "string") {
       answerLength += value.text.length;
       if (answerLength > 32000 || value.text.includes("\0")) throw new StreamError();
       onDelta(value.text);
-    } else if (event === "citations" && started && Array.isArray(value.sources) && value.sources.length === 0) {
-      // Phase 8 has no document retrieval. Phase 9 will validate real citations.
+    } else if (event === "citations" && started && !receivedCitations && answerLength > 0 &&
+      Array.isArray(value.sources) && value.sources.length <= 5 &&
+      value.sources.every((c: unknown) => {
+        if (!c || typeof c !== "object") return false;
+        const s = c as Record<string, unknown>;
+        return typeof s.source_label === "string" && /^S[1-5]$/.test(s.source_label) &&
+          typeof s.citation_index === "number" && s.citation_index === Number(s.source_label.slice(1)) - 1 &&
+          !!s.source_locator && typeof s.source_locator === "object" && !Array.isArray(s.source_locator) &&
+          (s.is_valid === true
+            ? typeof s.document_id === "string" && /^[0-9a-f-]{36}$/i.test(s.document_id) && typeof s.filename === "string"
+            : s.is_valid === false && s.document_id === null && s.filename === null);
+      }) && new Set(value.sources.map(s => s.source_label)).size === value.sources.length) {
+      receivedCitations = true;
     } else if (event === "done" && started && answerLength > 0 && value.status === "COMPLETED") {
       done = true;
     } else {

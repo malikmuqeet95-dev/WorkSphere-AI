@@ -6,18 +6,38 @@ import { Empty, formatDate, Loading, Notice, styles } from "../../components/ui/
 import { useAuth } from "../auth/ws-auth-provider";
 import { errorMessage } from "../../lib/ws-session";
 import { queryKeys } from "../../lib/ws-query-core";
-import { createConversation, deleteConversation, getMessages, listConversations, renameConversation, sendMessage, validCitations, type ChatMessage, type Conversation } from "./ws-chat";
+import { createConversation, deleteConversation, getMessages, listConversations, renameConversation, sendMessage, formatCitationLocator, type ChatMode, type ChatMessage, type Conversation } from "./ws-chat";
 import { consumeChatStream, StreamError } from "./ws-stream";
 import extra from "../workspaces/ws-knowledge.module.css";
 
 function MessageBubble({ message }: { message: ChatMessage }) {
-  const sources = validCitations(message);
+  const sources = message.citations ?? [];
+  const [downloadError, setDownloadError] = useState("");
+  const {client} = useAuth();
+  const download = async (id: string, filename: string) => {
+    setDownloadError("");
+    try {
+      const blob = await client.request<Blob>(
+        `/workspaces/${encodeURIComponent(message.workspace_id)}/documents/${encodeURIComponent(id)}/download`,
+        { response: "blob" },
+      );
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = filename; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) { setDownloadError(errorMessage(e)); }
+  };
   return (
     <article className={extra.message} data-role={message.role}>
       <div className={extra.messageHead}><strong>{message.role === "USER" ? "You" : "Assistant"}</strong><small>{formatDate(message.created_at)}</small></div>
       <p>{message.content}</p>
       {message.status !== "COMPLETED" && <small>{message.status === "FAILED" ? "Response failed. Send a new request to try again." : "Response in progress or interrupted. Refresh history."}</small>}
-      {!!sources.length && <div className={extra.sources}><strong>Sources</strong><ul>{sources.map((source, index) => <li key={index}>{source.source_label}</li>)}</ul></div>}
+      {!!sources.length && <div className={extra.sources}><strong>Sources</strong><ul>{sources.map((source, index) => <li key={index}>
+        <strong>[{source.source_label}]</strong>{" "}
+        {source.is_valid ? <>{source.filename ?? "Document"} · {formatCitationLocator(source.source_locator)}
+          {source.document_id && source.filename && <button type="button" className={styles.secondary} onClick={() => void download(source.document_id!, source.filename!)}>Download source</button>}
+        </> : "Source no longer available"}
+      </li>)}</ul>{downloadError && <Notice error>{downloadError}</Notice>}</div>}
     </article>
   );
 }
@@ -29,6 +49,7 @@ function ConversationPanel({ wid, conversation, busy, setBusy, onRemove }: { wid
   const cache = useQueryClient();
   const [offset, setOffset] = useState(0);
   const [draft, setDraft] = useState("");
+  const [mode, setMode] = useState<ChatMode>("knowledge");
   const [live, setLive] = useState("");
   const [question, setQuestion] = useState("");
   const [error, setError] = useState("");
@@ -67,7 +88,7 @@ function ConversationPanel({ wid, conversation, busy, setBusy, onRemove }: { wid
     setDraft("");
     setLive("");
     try {
-      const stream = await sendMessage(client, wid, cid, content, crypto.randomUUID(), abort.signal);
+      const stream = await sendMessage(client, wid, cid, content, crypto.randomUUID(), abort.signal, mode);
       await consumeChatStream(stream, (part) => {
         if (mounted.current && !abort.signal.aborted && client.getSnapshot().user?.id === uid)
           setLive((old) => old + part);
@@ -129,7 +150,7 @@ function ConversationPanel({ wid, conversation, busy, setBusy, onRemove }: { wid
     <div className={extra.chatBody}>
       {messages.isPending ? <Loading label="Loading messages…" /> : messages.isError ? <Notice error>{errorMessage(messages.error)}</Notice> :
         <div className={extra.messageList}>
-          {!messages.data.items.length && !question && <Empty title="Start a conversation"><p>Ask a general question below.</p></Empty>}
+          {!messages.data.items.length && !question && <Empty title="Start a conversation"><p>Ask a standalone question about your uploaded documents.</p></Empty>}
           {messages.data.items.map((message) => <MessageBubble key={message.id} message={message} />)}
           {question && <article className={extra.message} data-role="USER"><strong>You</strong><p>{question}</p></article>}
           {question && <article className={extra.message} data-role="ASSISTANT" aria-live="polite"><strong>Assistant · generating</strong><p>{live || "Waiting for response…"}</p></article>}
@@ -137,9 +158,14 @@ function ConversationPanel({ wid, conversation, busy, setBusy, onRemove }: { wid
         </div>}
     </div>
     <form className={extra.composer} onSubmit={(event) => { event.preventDefault(); void send(); }}>
-      <label htmlFor="chat-question">Ask a general question</label>
-      <textarea id="chat-question" rows={3} maxLength={2000} disabled={busy} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Explain what a vector database is…" />
-      <div className={extra.composerFooter}><small>{draft.length}/2000 · Do not include confidential information.</small>
+      <label htmlFor="chat-mode">Answer mode</label>
+      <select id="chat-mode" disabled={busy} value={mode} onChange={(e) => setMode(e.target.value === "general" ? "general" : "knowledge")}>
+        <option value="knowledge">Workspace knowledge</option>
+        <option value="general">General assistant</option>
+      </select>
+      <label htmlFor="chat-question">{mode === "knowledge" ? "Ask about your documents" : "Ask a general question"}</label>
+      <textarea id="chat-question" rows={3} maxLength={2000} disabled={busy} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={mode === "knowledge" ? "Which day is team lunch?" : "Explain what a vector database is…"} />
+      <div className={extra.composerFooter}><small>{draft.length}/2000 · {mode === "knowledge" ? "Use a standalone question. Selected passages may be sent to the configured provider." : "Do not include confidential information."}</small>
         {question ? <button type="button" className={styles.secondary} onClick={() => controller.current?.abort()}>Stop</button> : <button className={styles.primary} disabled={busy || !draft.trim() || !messages.data || messages.isError}>Send</button>}
       </div>
     </form>
@@ -187,9 +213,9 @@ function ChatScope({ wid, uid, client }: { wid: string; uid: string; client: Ret
           {history.data.total > 20 && <div className={styles.pagination}><span>{history.data.total} total</span><div><button className={styles.secondary} disabled={busy || !offset} onClick={() => { setOffset(Math.max(0, offset - 20)); setSelected(null); }}>Previous</button><button className={styles.secondary} disabled={busy || offset + 20 >= history.data.total} onClick={() => { setOffset(offset + 20); setSelected(null); }}>Next</button></div></div>}</>}
     </aside>
     <section className={`${styles.panel} ${extra.chatPanel}`}>
-      <Notice>General AI assistant. Document retrieval and citations arrive in Phase 9. Questions may be sent to the configured cloud provider.</Notice>
+      <Notice>Workspace knowledge uses uploaded documents with source citations. If a cloud provider is configured, questions and selected passages may leave this machine. Use only files approved for that provider.</Notice>
       {conversation && !history.isError ? <ConversationPanel key={conversation.id} wid={wid} conversation={conversation} busy={busy} setBusy={setBusy} onRemove={() => setSelected(null)} /> :
-        <div className={extra.chatBody}><div className={extra.welcome}><h2>Knowledge chat</h2><p>Create or select a conversation to chat with the general assistant.</p></div></div>}
+        <div className={extra.chatBody}><div className={extra.welcome}><h2>Knowledge chat</h2><p>Create or select a conversation to ask about workspace documents.</p></div></div>}
     </section>
   </div>;
 }

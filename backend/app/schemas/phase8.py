@@ -40,6 +40,7 @@ class ConversationView(View):
 class SendMessage(Input):
     content: str = Field(min_length=1, max_length=2000)
     client_request_id: UUID
+    mode: Literal["general", "knowledge"] = "general"
 
     @field_validator("content")
     @classmethod
@@ -54,6 +55,8 @@ class CitationView(View):
     source_label: str
     source_locator: dict
     is_valid: bool
+    document_id: UUID | None = None
+    filename: str | None = None
 
 
 class MessageView(View):

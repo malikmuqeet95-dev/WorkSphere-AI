@@ -285,3 +285,22 @@
     padding: 16px;
   }
 }
+
+.composer select {
+  display: block;
+  width: 100%;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border: 1px solid var(--ws-border);
+  border-radius: 8px;
+  background: white;
+  color: var(--ws-text);
+}
+.sources li {
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+.sources li button {
+  margin-left: 8px;
+  margin-top: 4px;
+}

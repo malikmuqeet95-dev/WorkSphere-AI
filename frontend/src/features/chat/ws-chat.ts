@@ -1,6 +1,6 @@
 import type { Page, SessionClient } from "../../lib/ws-session";
 
-/** Provisional Phase 9 adapter. Validate against final backend OpenAPI before enabling. */
+/** Conversation API and persisted source records. */
 export type Conversation = {
   id: string;
   workspace_id: string;
@@ -8,7 +8,15 @@ export type Conversation = {
   title: string;
   updated_at: string;
 };
-export type Citation = { source_label: string; is_valid: boolean };
+export type ChatMode = "knowledge" | "general";
+export type Citation = {
+  source_label: string;
+  is_valid: boolean;
+  citation_index?: number;
+  source_locator?: Record<string, unknown>;
+  document_id?: string | null;
+  filename?: string | null;
+};
 export type ChatMessage = {
   id: string;
   workspace_id: string;
@@ -74,7 +82,11 @@ export function parseMessages(data: unknown, wid: string, cid: string) {
             (c) =>
               object(c) &&
               typeof c.source_label === "string" &&
-              typeof c.is_valid === "boolean",
+              typeof c.is_valid === "boolean" &&
+              (c.citation_index === undefined || (Number.isSafeInteger(c.citation_index) && Number(c.citation_index) >= 0)) &&
+              (c.source_locator === undefined || (object(c.source_locator) && !Array.isArray(c.source_locator))) &&
+              (c.document_id === undefined || c.document_id === null || typeof c.document_id === "string") &&
+              (c.filename === undefined || c.filename === null || typeof c.filename === "string"),
           ))),
   );
 }
@@ -112,6 +124,18 @@ export function validCitations(message: ChatMessage) {
   return (message.citations ?? []).filter((c) => c.is_valid);
 }
 
+export function formatCitationLocator(locator?: Record<string, unknown>): string {
+  if (!locator || !object(locator.start) || !object(locator.end)) return "Document passage";
+  for (const [key, name] of [["page", "Page"], ["paragraph", "Paragraph"], ["row", "Row"], ["line", "Line"]] as const) {
+    const a = locator.start[key], b = locator.end[key];
+    if (typeof a === "number" && Number.isSafeInteger(a) && a > 0 &&
+        typeof b === "number" && Number.isSafeInteger(b) && b >= a) {
+      return a === b ? `${name} ${a}` : `${name}s ${a}–${b}`;
+    }
+  }
+  return "Document passage";
+}
+
 export async function createConversation(client: SessionClient, wid: string) {
   return client.request<Conversation>(base(wid), { method: "POST", body: {} });
 }
@@ -124,9 +148,9 @@ export async function deleteConversation(client: SessionClient, wid: string, cid
   await client.request<void>(`${base(wid)}/${encodeURIComponent(cid)}`, { method: "DELETE" });
 }
 
-export function sendMessage(client: SessionClient, wid: string, cid: string, content: string, id: string, signal: AbortSignal) {
+export function sendMessage(client: SessionClient, wid: string, cid: string, content: string, id: string, signal: AbortSignal, mode: ChatMode = "general") {
   return client.request<ReadableStream<Uint8Array>>(
     `${base(wid)}/${encodeURIComponent(cid)}/messages/stream`,
-    { method: "POST", body: { content, client_request_id: id }, response: "stream", signal },
+    { method: "POST", body: { content, client_request_id: id, mode }, response: "stream", signal },
   );
 }

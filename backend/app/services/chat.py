@@ -4,16 +4,25 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import case, func, select
+from sqlalchemy import and_, case, func, select
 from sqlalchemy.orm import Session
 
+from app.ingestion.embeddings import EMBEDDING_VERSION
 from app.llm.prompts import GENERAL, render
 from app.llm.types import MAX_INPUT_CHARS, GenerationRequest, Usage
 from app.llm.types import Message as PromptMessage
-from app.models.entities import Conversation, LLMUsageEvent, Message, MessageCitation
+from app.models.entities import (
+    AuditLog,
+    Conversation,
+    Document,
+    DocumentChunk,
+    LLMUsageEvent,
+    Message,
+    MessageCitation,
+)
 from app.schemas.phase4 import Page
 from app.schemas.phase8 import CitationView, ConversationView, MessageView, UsageSummary
-from app.services import phase4
+from app.services import grounded, phase4
 
 # Strictly longer than maximum provider wall-clock timeout (300s).
 LEASE = timedelta(minutes=10)
@@ -133,23 +142,7 @@ def messages(db, actor, wid, cid, paging):
             .limit(paging.limit)
         ).all()
         ids = [m.id for m in rows]
-        citations = (
-            db.scalars(
-                select(MessageCitation)
-                .where(
-                    MessageCitation.workspace_id == wid,
-                    MessageCitation.message_id.in_(ids),
-                )
-                .order_by(MessageCitation.citation_index)
-            ).all()
-            if ids
-            else []
-        )
-        grouped = {}
-        for citation in citations:
-            grouped.setdefault(citation.message_id, []).append(
-                CitationView.model_validate(citation)
-            )
+        grouped = citation_views(db, wid, ids)
         return Page[MessageView](
             items=[
                 MessageView.model_validate(m).model_copy(
@@ -163,6 +156,66 @@ def messages(db, actor, wid, cid, paging):
         )
 
 
+def citation_views(db, wid, ids):
+    if not ids:
+        return {}
+    rows = db.execute(
+        select(MessageCitation, DocumentChunk, Document)
+        .outerjoin(
+            DocumentChunk,
+            and_(
+                DocumentChunk.workspace_id == MessageCitation.workspace_id,
+                DocumentChunk.id == MessageCitation.chunk_id,
+            ),
+        )
+        .outerjoin(
+            Document,
+            and_(
+                Document.workspace_id == DocumentChunk.workspace_id,
+                Document.id == DocumentChunk.document_id,
+            ),
+        )
+        .where(MessageCitation.workspace_id == wid, MessageCitation.message_id.in_(ids))
+        .order_by(MessageCitation.citation_index)
+    ).all()
+    grouped = {}
+    for c, chunk, doc in rows:
+        valid = bool(
+            c.is_valid
+            and chunk is not None
+            and doc is not None
+            and doc.status == "READY"
+            and chunk.index_generation == doc.index_generation
+            and chunk.embedding_version == EMBEDDING_VERSION
+        )
+        view = CitationView(
+            citation_index=c.citation_index,
+            source_label=c.source_label,
+            source_locator=c.source_locator,
+            is_valid=valid,
+            document_id=doc.id if valid else None,
+            filename=doc.filename if valid else None,
+        )
+        grouped.setdefault(c.message_id, []).append(view)
+    return grouped
+
+
+def is_knowledge(db, wid, mid):
+    return (
+        db.scalar(
+            select(AuditLog.id)
+            .where(
+                AuditLog.workspace_id == wid,
+                AuditLog.resource_id == mid,
+                AuditLog.resource_type == "message",
+                AuditLog.action == "RAG_TURN_RESERVED",
+            )
+            .limit(1)
+        )
+        is not None
+    )
+
+
 @dataclass(frozen=True)
 class Turn:
     wid: UUID
@@ -171,6 +224,9 @@ class Turn:
     message_id: UUID
     request: GenerationRequest | None
     replay: str | None = None
+    mode: str = "general"
+    question: str = ""
+    replay_citations: tuple[CitationView, ...] = ()
 
 
 def history_prompt(db, wid, cid, content):
@@ -185,9 +241,26 @@ def history_prompt(db, wid, cid, content):
         .order_by(Message.created_at.desc(), Message.id)
         .limit(40)
     ).all()
+    assistants = [row.id for row in rows if row.role == "ASSISTANT"]
+    grounded_ids = (
+        set(
+            db.scalars(
+                select(AuditLog.resource_id).where(
+                    AuditLog.workspace_id == wid,
+                    AuditLog.resource_type == "message",
+                    AuditLog.action == "RAG_TURN_RESERVED",
+                    AuditLog.resource_id.in_(assistants),
+                )
+            ).all()
+        )
+        if assistants
+        else set()
+    )
+    blocked = {row.client_request_id for row in rows if row.id in grounded_ids}
     pairs = {}
     for row in rows:
-        pairs.setdefault(row.client_request_id, {})[row.role] = row.content
+        if row.client_request_id not in blocked:
+            pairs.setdefault(row.client_request_id, {})[row.role] = row.content
     history = []
     budget = MAX_INPUT_CHARS - len(GENERAL.system) - len(content)
     for pair in pairs.values():
@@ -227,14 +300,30 @@ def reserve(db, actor, wid, cid, data, enabled):
                 or assistant is None
                 or user.content != data.content
                 or assistant.status != "COMPLETED"
+                or is_knowledge(db, wid, assistant.id) != (data.mode == "knowledge")
             ):
                 raise phase4.Conflict("Request already active, failed or conflicts")
-            return Turn(wid, cid, actor, assistant.id, None, assistant.content)
+            saved = citation_views(db, wid, [assistant.id]).get(assistant.id, [])
+            return Turn(
+                wid,
+                cid,
+                actor,
+                assistant.id,
+                None,
+                assistant.content,
+                data.mode,
+                data.content,
+                tuple(saved),
+            )
         if not enabled:
             return None
         if active(db, wid, cid):
             raise phase4.Conflict("Active generation")
-        request = history_prompt(db, wid, cid, data.content)
+        request = (
+            history_prompt(db, wid, cid, data.content)
+            if data.mode == "general"
+            else None
+        )
         user = Message(
             workspace_id=wid,
             conversation_id=cid,
@@ -254,10 +343,32 @@ def reserve(db, actor, wid, cid, data, enabled):
         db.add_all([user, assistant])
         conversation.updated_at = datetime.now(UTC)
         db.flush()
-        return Turn(wid, cid, actor, assistant.id, request)
+        if data.mode == "knowledge":
+            phase4.audit(db, actor, wid, "RAG_TURN_RESERVED", "message", assistant.id)
+        return Turn(
+            wid,
+            cid,
+            actor,
+            assistant.id,
+            request,
+            mode=data.mode,
+            question=data.content,
+        )
 
 
-def finalize(factory, turn, settings, *, success, content, usage: Usage, latency_ms):
+def finalize(
+    factory,
+    turn,
+    settings,
+    *,
+    success,
+    content,
+    usage: Usage,
+    latency_ms,
+    evidence=(),
+    citations=(),
+    provider_called=True,
+):
     """Atomic result + one accounting row, fenced by assistant state."""
     with factory() as db, db.begin():
         # Lock workspace then conversation, matching membership and reservation paths.
@@ -290,22 +401,42 @@ def finalize(factory, turn, settings, *, success, content, usage: Usage, latency
         )
         if assistant is None or assistant.status != "STREAMING":
             return False
+        if success and turn.mode == "knowledge":
+            if not grounded.still_current(db, turn.wid, evidence):
+                success = False
+            elif citations:
+                for label, passage in citations:
+                    db.add(
+                        MessageCitation(
+                            workspace_id=turn.wid,
+                            message_id=assistant.id,
+                            chunk_id=passage.chunk_id,
+                            citation_index=int(label[1:]) - 1,
+                            source_label=label,
+                            source_locator=passage.source_locator,
+                            is_valid=True,
+                        )
+                    )
         assistant.status = "COMPLETED" if success else "FAILED"
         assistant.content = content if success else ""
-        db.add(
-            LLMUsageEvent(
-                workspace_id=turn.wid,
-                user_id=turn.actor,
-                provider=settings.llm_provider,
-                model=settings.selected_model,
-                operation="general_chat" if success else "general_chat_failed",
-                input_tokens=usage.input_tokens,
-                output_tokens=usage.output_tokens,
-                latency_ms=latency_ms,
-                estimated_cost_usd=None,
-                trace_id=str(assistant.id),
+        if provider_called:
+            db.add(
+                LLMUsageEvent(
+                    workspace_id=turn.wid,
+                    user_id=turn.actor,
+                    provider=settings.llm_provider,
+                    model=settings.selected_model,
+                    operation=(
+                        "rag_chat" if turn.mode == "knowledge" else "general_chat"
+                    )
+                    + ("" if success else "_failed"),
+                    input_tokens=usage.input_tokens,
+                    output_tokens=usage.output_tokens,
+                    latency_ms=latency_ms,
+                    estimated_cost_usd=None,
+                    trace_id=str(assistant.id),
+                )
             )
-        )
         return success
 
 
@@ -324,7 +455,9 @@ def summary(db: Session, actor, wid):
                     LLMUsageEvent.output_tokens.is_(None)
                 ),
                 func.count(LLMUsageEvent.id).filter(
-                    LLMUsageEvent.operation == "general_chat_failed"
+                    LLMUsageEvent.operation.in_(
+                        ("general_chat_failed", "rag_chat_failed")
+                    )
                 ),
             ).where(LLMUsageEvent.workspace_id == wid)
         ).one()
