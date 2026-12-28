@@ -1,0 +1,15 @@
+*
+!app/
+!app/**
+!alembic/
+!alembic/**
+!alembic.ini
+!deployment/
+!deployment/**
+!requirements*.in
+!constraints.production.txt
+**/__pycache__
+**/*.pyc
+**/.env*
+**/*.pem
+**/*.key

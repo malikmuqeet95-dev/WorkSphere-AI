@@ -1,0 +1,22 @@
+.grid { display:grid; grid-template-columns:minmax(250px, .85fr) minmax(0, 1.65fr); gap:18px; align-items:start; }
+.stack { display:grid; gap:16px; }
+.form { display:grid; gap:12px; }
+.form label { display:grid; gap:6px; font-weight:600; font-size:14px; }
+.form input:not([type=checkbox]), .form select, .form textarea { width:100%; border:1px solid #cbd5e1; border-radius:8px; background:transparent; color:inherit; padding:10px; font:inherit; }
+.form textarea { resize:vertical; }
+.check { display:flex!important; align-items:start; font-weight:400!important; }
+.actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+.history { display:grid; gap:7px; max-height:430px; overflow:auto; }
+.history button { text-align:left; background:transparent; border:1px solid #dbe3ef; color:inherit; border-radius:8px; padding:10px; cursor:pointer; }
+.history button[aria-pressed=true] { background:#e7edfc; border-color:#7c9ae7; color:#132d63; }
+.status { display:inline-block; border-radius:20px; padding:5px 9px; background:#e8edf7; color:#263a64; font-size:12px; font-weight:700; }
+.status[data-state=COMPLETED] { background:#dcf5e7; color:#11633e; }
+.status[data-state=AWAITING_APPROVAL] { background:#fff0c8; color:#754e00; }
+.status[data-state=FAILED], .status[data-state=REJECTED] { background:#fce0df; color:#9b2525; }
+.preview { border:1px solid #dfc17b; background:#fffbec; color:#3b301c; border-radius:8px; padding:15px; display:grid; gap:10px; }
+.preview p, .result p, .request p { white-space:pre-wrap; overflow-wrap:anywhere; margin:0; }
+.result, .request { display:grid; gap:10px; padding:14px 0; border-bottom:1px solid #dbe3ef; overflow-wrap:anywhere; }
+.result h3, .request h3 { margin:0; }
+.audit { padding-left:20px; display:grid; gap:8px; font-size:14px; }
+.audit small, .muted { color:#65758b; }
+@media(max-width:850px){ .grid{grid-template-columns:1fr;} }

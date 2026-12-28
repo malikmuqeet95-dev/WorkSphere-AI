@@ -1,0 +1,13 @@
+{
+  "prompts": {
+    "general_chat:v1": "4eb5beaafefe83c5db62c60b7c6d2d75ba7286de91206132fd25879568c9849f",
+    "grounded_answer:v1": "0b3588b62c59804ad1bfd8ddcedd41d4cd5988d904759f96790b735550eca1e8",
+    "retrieval_query:v1": "63d96f22c1e1dfaca1468a6524f1d65ddbe72e0d14f6a3f9cb70bdf42498c27a"
+  },
+  "tools": {
+    "search_knowledge": "8a25ac354d58da2f91cf1df101186664fae7ee802f4926d0bedb673f4865ffcc",
+    "summarize_document": "931a12822a3ebee521fb965dd95582f13214c7468cef68a994aeec9ff96a04c2",
+    "generate_report": "3ade85c65e13f0cd7a0a6ab44267372be5958a17c43e2de0464e63dd6caffed4"
+  },
+  "report_prompt_version": "business_report:v2"
+}

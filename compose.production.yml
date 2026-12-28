@@ -1,0 +1,192 @@
+# Separate project and volumes; never point at the development stack.
+x-app-env: &app-env
+  APP_ENV: production
+  APP_VERSION: ${RELEASE_TAG:?required}
+  APP_HOST: 0.0.0.0
+  APP_PORT: "8000"
+  DEBUG: "false"
+  LOG_LEVEL: INFO
+  DATABASE_URL: postgresql+psycopg://worksphere:${POSTGRES_PASSWORD:?required}@postgres:5432/worksphere
+  POSTGRES_DB: worksphere
+  POSTGRES_USER: worksphere
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
+  DB_POOL_SIZE: "3"
+  DB_MAX_OVERFLOW: "3"
+  FRONTEND_URL: ${PUBLIC_ORIGIN:?required}
+  AUTH_ALLOWED_ORIGINS: ${PUBLIC_ORIGIN:?required}
+  AUTH_COOKIE_SECURE: "true"
+  AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?required}
+  REDIS_URL: redis://:${REDIS_PASSWORD:?required}@redis:6379/0
+  S3_ENDPOINT_URL: http://seaweedfs:8333
+  S3_BUCKET: worksphere-documents
+  S3_ACCESS_KEY: ${S3_ACCESS_KEY:?required}
+  S3_SECRET_KEY: ${S3_SECRET_KEY:?required}
+  QDRANT_URL: http://qdrant:6333
+  QDRANT_COLLECTION: worksphere_documents
+  QDRANT_API_KEY: ${QDRANT_API_KEY:?required}
+  LLM_PROVIDER: ${LLM_PROVIDER:-disabled}
+  LLM_MODEL: ${LLM_MODEL:-}
+  LLM_ALLOW_CLOUD: ${LLM_ALLOW_CLOUD:-false}
+  GROQ_API_KEY: ${GROQ_API_KEY:-}
+  LLM_TIMEOUT_SECONDS: "60"
+  LLM_MAX_OUTPUT_TOKENS: "1024"
+  WORKSPHERE_SEARCH_CACHE_ENABLED: "0"
+x-logs: &logs
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+x-app: &app
+  image: worksphere-backend:${RELEASE_TAG:?required}
+  environment: *app-env
+  restart: unless-stopped
+  init: true
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: ["ALL"]
+  logging: *logs
+  volumes:
+    - model_cache:/model-cache
+  networks: [data]
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+    seaweedfs:
+      condition: service_started
+    qdrant:
+      condition: service_started
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    logging: *logs
+    environment:
+      POSTGRES_DB: postgres
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?required}
+      WORKSPHERE_DB_PASSWORD: ${POSTGRES_PASSWORD:?required}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./deploy/postgres-init.sh:/docker-entrypoint-initdb.d/10-worksphere.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "PGPASSWORD=$$WORKSPHERE_DB_PASSWORD psql -h 127.0.0.1 -U worksphere -d worksphere -tAc 'SELECT 1' | grep -qx 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    networks: [data]
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    logging: *logs
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?required}
+    command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -qx PONG"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    networks: [data]
+  qdrant:
+    image: qdrant/qdrant:v1.13.4
+    restart: unless-stopped
+    logging: *logs
+    environment:
+      QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:?required}
+    volumes:
+      - qdrant_data:/qdrant/storage
+    networks: [data]
+  seaweedfs:
+    image: chrislusf/seaweedfs@sha256:f26673b1a6c7545d8b68f70513ebe07b71d2c5d1173357039e5b679bcb5ea168
+    restart: unless-stopped
+    logging: *logs
+    command: ["mini", "-dir=/data"]
+    environment:
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:?required}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:?required}
+      WEED_ADMIN_PASSWORD: ${SEAWEEDFS_ADMIN_PASSWORD:?required}
+    volumes:
+      - seaweedfs_data:/data
+    networks: [data]
+  api:
+    <<: *app
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.production
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "${PROXY_IP:?required}", "--no-access-log", "--timeout-graceful-shutdown", "150"]
+    stop_grace_period: 160s
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/ready', timeout=4).close()"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    networks: [data, edge]
+  worker:
+    <<: *app
+    command: ["python", "-m", "app.ingestion.worker_entry"]
+    stop_grace_period: 920s
+  bootstrap:
+    <<: *app
+    profiles: [setup]
+    restart: "no"
+    command: ["python", "-m", "deployment.bootstrap"]
+  frontend:
+    image: worksphere-frontend:${RELEASE_TAG:?required}
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.production
+      args:
+        NEXT_PUBLIC_WORKSPHERE_API_BASE: ${PUBLIC_ORIGIN:?required}/api/v1
+    restart: unless-stopped
+    init: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    logging: *logs
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    networks: [edge]
+  gateway:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    logging: *logs
+    environment:
+      CADDY_SITE: ${CADDY_SITE:?required}
+    ports:
+      - "${HTTP_PUBLISH:?required}"
+      - "${HTTPS_PUBLISH:?required}"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+      frontend:
+        condition: service_healthy
+    networks:
+      edge:
+        ipv4_address: ${PROXY_IP:?required}
+volumes:
+  postgres_data:
+  redis_data:
+  qdrant_data:
+  seaweedfs_data:
+  model_cache:
+  caddy_data:
+  caddy_config:
+networks:
+  data:
+    driver: bridge
+  edge:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: ${EDGE_SUBNET:?required}
+          # Keep the trusted static Caddy IP outside the automatic allocation pool.
+          ip_range: ${EDGE_DYNAMIC_RANGE:?required}

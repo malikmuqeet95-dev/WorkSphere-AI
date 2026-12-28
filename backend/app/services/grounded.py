@@ -4,7 +4,7 @@ from sqlalchemy import and_, select
 
 from app.ingestion.embeddings import EMBEDDING_VERSION
 from app.models.entities import Document, DocumentChunk
-from app.retrieval.context import build_context
+from app.retrieval.context import build_search_context
 from app.retrieval.rerank import rerank
 from app.schemas.phase9 import SearchRequest
 from app.services import retrieval
@@ -14,7 +14,7 @@ def prepare(db, actor, wid, question):
     found = retrieval.search(
         db, actor, wid, SearchRequest(query=question, mode="hybrid", limit=20)
     )
-    return build_context(question, rerank(question, found.items))
+    return build_search_context(question, rerank(question, found.items))
 
 
 def still_current(db, wid, sources):

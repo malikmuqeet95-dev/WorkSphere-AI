@@ -3,6 +3,7 @@
 from urllib.parse import quote
 from uuid import UUID
 
+import anyio
 from fastapi import APIRouter, Request, Response
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
@@ -28,19 +29,28 @@ class UploadRoute(SecureRoute):
             raise ApiProblem(415, "UNSUPPORTED_MEDIA", "Expected multipart form data.")
         length = request.headers.get("content-length")
         if length is not None:
-            if not length.isdecimal() or len(length) > 12:
+            if (
+                len(request.headers.getlist("content-length")) != 1
+                or not length.isascii()
+                or not length.isdecimal()
+                or len(length) > 12
+            ):
                 raise ApiProblem(400, "INVALID_REQUEST", "Invalid Content-Length.")
             if int(length) > MAX_MULTIPART:
                 raise ApiProblem(
                     413, "REQUEST_TOO_LARGE", "File exceeds the 20 MiB limit."
                 )
         body = bytearray()
-        async for chunk in request.stream():
-            if len(body) + len(chunk) > MAX_MULTIPART:
-                raise ApiProblem(
-                    413, "REQUEST_TOO_LARGE", "File exceeds the 20 MiB limit."
-                )
-            body.extend(chunk)
+        try:
+            with anyio.fail_after(60):
+                async for chunk in request.stream():
+                    if len(body) + len(chunk) > MAX_MULTIPART:
+                        raise ApiProblem(
+                            413, "REQUEST_TOO_LARGE", "File exceeds the 20 MiB limit."
+                        )
+                    body.extend(chunk)
+        except TimeoutError:
+            raise ApiProblem(408, "REQUEST_TIMEOUT", "Upload body timed out.") from None
         received = False
 
         async def receive():

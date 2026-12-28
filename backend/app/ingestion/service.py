@@ -43,4 +43,16 @@ def download(db, actor, wid, did):
             raise phase4.NotFound("Document not found")
         name, key, size, sha = doc.filename, doc.storage_key, doc.size_bytes, doc.sha256
     data = ObjectStore().get(key, limit=MAX_FILE, expected_size=size, expected_sha=sha)
+    # Membership or document metadata may change while object storage is read.
+    # Never hold a database lock during remote IO; reacquire before disclosure.
+    with db.begin():
+        phase4.access(db, actor, wid, lock=True)
+        current = phase4.require_document(db, wid, did)
+        if current.status == "DELETING" or (
+            current.filename,
+            current.storage_key,
+            current.size_bytes,
+            current.sha256,
+        ) != (name, key, size, sha):
+            raise phase4.NotFound("Document not found")
     return name, data

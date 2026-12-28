@@ -1,0 +1,2 @@
+# Phase 10 LangGraph orchestration. Install into the existing virtualenv.
+langgraph==1.0.10

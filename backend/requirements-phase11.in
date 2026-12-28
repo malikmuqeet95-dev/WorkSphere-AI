@@ -1,0 +1,2 @@
+# Opt-in evaluation export; compatible with Langfuse Cloud / v4 server.
+langfuse>=5,<6

@@ -1,0 +1,6 @@
+{
+  "groq/openai/gpt-oss-120b": {
+    "input_usd_per_million": "0.33",
+    "output_usd_per_million": "0.71"
+  }
+}

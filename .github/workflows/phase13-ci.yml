@@ -1,0 +1,95 @@
+name: WorkSphere production checks
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: phase13-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: worksphere
+          POSTGRES_DB: worksphere
+          POSTGRES_PASSWORD: ci_disposable_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U worksphere -d worksphere"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+      redis:
+        image: redis:7.4-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      DATABASE_URL: postgresql+psycopg://worksphere:ci_disposable_only@127.0.0.1:5432/worksphere
+      AUTH_JWT_SECRET: ci_fixture_not_a_production_secret_012345678901234567890123456789
+      REDIS_URL: redis://127.0.0.1:6379/0
+      S3_ACCESS_KEY: ci_fixture_access
+      S3_SECRET_KEY: ci_fixture_secret
+      QDRANT_API_KEY: ci_fixture_key
+      WORKSPHERE_RUN_DB_TESTS: "1"
+      WORKSPHERE_RUN_REDIS_TESTS: "1"
+      LLM_PROVIDER: disabled
+      LLM_ALLOW_CLOUD: "false"
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install constrained dependencies
+        run: |
+          python -m pip install -c constraints.production.txt -r requirements.in -r requirements-phase10.in -r requirements-phase11.in pytest pytest-asyncio pytest-cov ruff
+          python -m pip check
+      - name: Lint, format and disposable database tests
+        run: |
+          python -m ruff check .
+          python -m ruff format --check .
+          python -m alembic upgrade head
+          python -m alembic check
+          python -m pytest -v --cov=app --cov-report=term --cov-fail-under=80
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEXT_PUBLIC_WORKSPHERE_API_BASE: http://localhost:8000/api/v1
+      NEXT_TELEMETRY_DISABLED: "1"
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint
+      - run: node --test tests/*.test.mjs
+      - run: npm run build
+  images:
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify deployment contracts
+        run: python3 scripts/test_phase13_deployment.py
+      - name: Build Linux production containers (no push or deployment)
+        run: |
+          docker build -f backend/Dockerfile.production -t worksphere-backend:ci backend
+          docker build -f frontend/Dockerfile.production --build-arg NEXT_PUBLIC_WORKSPHERE_API_BASE=https://ci.example.test/api/v1 -t worksphere-frontend:ci frontend
+          docker run --rm --entrypoint python worksphere-backend:ci -m pip check
+          docker image inspect --format '{{.Id}}' worksphere-backend:ci worksphere-frontend:ci

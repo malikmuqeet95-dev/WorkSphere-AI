@@ -1,0 +1,25 @@
+FROM node:24-bookworm-slim AS build
+WORKDIR /app
+ENV NEXT_TELEMETRY_DISABLED=1
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY . .
+ARG NEXT_PUBLIC_WORKSPHERE_API_BASE
+ENV NEXT_PUBLIC_WORKSPHERE_API_BASE=${NEXT_PUBLIC_WORKSPHERE_API_BASE}
+RUN node -e 'const u=new URL(process.env.NEXT_PUBLIC_WORKSPHERE_API_BASE); if(!["https:","http:"].includes(u.protocol)||u.pathname!=="/api/v1"||u.username||u.password||u.search||u.hash)process.exit(1)' \
+    && npm run build \
+    && mkdir -p public \
+    && rm -rf .next/cache
+FROM node:24-bookworm-slim
+WORKDIR /app
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0 PORT=3000
+COPY --from=build --chown=node:node /app/package.json ./
+COPY --from=build --chown=node:node /app/node_modules ./node_modules
+COPY --from=build --chown=node:node /app/.next ./.next
+COPY --from=build --chown=node:node /app/public ./public
+COPY --from=build --chown=node:node /app/next.config.ts ./next.config.ts
+COPY --from=build --chown=node:node /app/tsconfig.json ./tsconfig.json
+# Keep the tested lockfile dependency tree for runtime Next config compatibility.
+USER node
+EXPOSE 3000
+CMD ["node", "node_modules/next/dist/bin/next", "start", "-H", "0.0.0.0", "-p", "3000"]

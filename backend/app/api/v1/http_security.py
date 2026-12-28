@@ -3,25 +3,29 @@
 import logging
 from collections.abc import Iterator
 from functools import partial
+from time import monotonic
 from typing import Annotated
 from uuid import UUID, uuid4
 
+import anyio
 from fastapi import Depends, FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from redis import Redis
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import OperationalError, SQLAlchemyError
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException
 
 from app.core.auth_config import AuthSettings, get_auth_settings
-from app.core.auth_rate_limit import RateLimited, RateUnavailable
+from app.core.auth_rate_limit import RateLimited, RateUnavailable, get_rate_redis
 from app.core.http_auth_config import HttpAuthSettings, get_http_auth_settings
 from app.core.tokens import InvalidToken, decode_access
 from app.db import session as database
+from app.security.resource_limits import enforce_resource
 from app.services import accounts, phase4
 
 logger = logging.getLogger(__name__)
@@ -58,19 +62,28 @@ async def bounded_request(request: Request) -> Request:
         return request
     length = request.headers.get("content-length")
     if length is not None:
-        if not length.isdecimal():
+        if (
+            len(request.headers.getlist("content-length")) != 1
+            or len(length) > 12
+            or not length.isascii()
+            or not length.isdecimal()
+        ):
             raise ApiProblem(400, "INVALID_REQUEST", "Invalid Content-Length.")
         if int(length) > MAX_JSON_BYTES:
             raise ApiProblem(
                 413, "REQUEST_TOO_LARGE", "Request body exceeds the limit."
             )
     body = bytearray()
-    async for chunk in request.stream():
-        if len(body) + len(chunk) > MAX_JSON_BYTES:
-            raise ApiProblem(
-                413, "REQUEST_TOO_LARGE", "Request body exceeds the limit."
-            )
-        body.extend(chunk)
+    try:
+        with anyio.fail_after(20):
+            async for chunk in request.stream():
+                if len(body) + len(chunk) > MAX_JSON_BYTES:
+                    raise ApiProblem(
+                        413, "REQUEST_TOO_LARGE", "Request body exceeds the limit."
+                    )
+                body.extend(chunk)
+    except TimeoutError:
+        raise ApiProblem(408, "REQUEST_TIMEOUT", "Request body timed out.") from None
     received = False
 
     async def receive():
@@ -94,6 +107,7 @@ class SecureRoute(APIRoute):
 
         async def handler(request: Request) -> Response:
             request_id = str(uuid4())
+            started = monotonic()
             error = partial(error_response, request_id=request_id)
             try:
                 response = await original(await self.prepare_request(request))
@@ -140,6 +154,19 @@ class SecureRoute(APIRoute):
                 response = error(500, "INTERNAL_ERROR", "Internal server error.")
             response.headers["Cache-Control"] = "no-store"
             response.headers["X-Request-ID"] = request_id
+            response.headers["X-Content-Type-Options"] = "nosniff"
+            response.headers["X-Frame-Options"] = "DENY"
+            response.headers["Referrer-Policy"] = "no-referrer"
+            # Route templates only; never request paths, query strings, bodies or
+            # downstream error text. SSE timing is time-to-response, not full stream.
+            logger.info(
+                "API response route=%s method=%s status=%s elapsed_ms=%d request_id=%s",
+                self.path,
+                request.method,
+                response.status_code,
+                round((monotonic() - started) * 1000),
+                request_id,
+            )
             return response
 
         return handler
@@ -161,9 +188,11 @@ bearer = HTTPBearer(auto_error=False)
 
 
 def authenticated_user(
+    request: Request,
     db: Db,
     settings: AuthConfig,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+    rate: Annotated[Redis, Depends(get_rate_redis)],
 ) -> UUID:
     if credentials is None:
         raise InvalidToken("Bearer token required")
@@ -171,6 +200,8 @@ def authenticated_user(
     # The service owns a short read transaction and validates active account.
     # Subsequent business services open their own transaction and check again.
     accounts.profile(db, uid)
+    route = getattr(request.scope.get("route"), "path", "")
+    enforce_resource(rate, settings, uid, request.method, route)
     return uid
 
 

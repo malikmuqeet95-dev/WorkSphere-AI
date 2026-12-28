@@ -22,6 +22,7 @@ from app.retrieval.dense import retrieve_dense
 from app.retrieval.fusion import fuse
 from app.retrieval.sparse import retrieve_sparse
 from app.schemas.phase9 import Passage, SearchRequest, SearchResponse
+from app.security.search_cache import open_cache
 from app.services import phase4
 
 
@@ -120,7 +121,16 @@ def search(
     started = monotonic()
     scope = ready_scope(db, actor, wid)
     dense, sparse = [], []
-    if scope:
+    # Injected test indexes/encoders never use the real cache.
+    cache = (
+        open_cache(actor, wid, scope, request)
+        if index is None and encoder is None
+        else None
+    )
+    cached = cache.get() if cache is not None else None
+    if cached is not None:
+        dense, sparse = cached
+    elif scope:
         own_index = index is None
         if own_index:
             try:
@@ -141,6 +151,9 @@ def search(
             if own_index:
                 with suppress(Exception):
                     index.client.close()
+    # Store only raw scoped candidate IDs/numeric ranks, not passage content.
+    if cached is None and cache is not None:
+        cache.put(dense, sparse)
     # Snapshot text as DTOs inside a short authorized transaction. Revalidate
     # both rankings before RRF; stale hits cannot promote unauthorized evidence.
     rows, dense, sparse = authorized_rows(db, actor, wid, dense, sparse)

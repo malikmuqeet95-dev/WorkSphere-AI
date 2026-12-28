@@ -1,0 +1,1 @@
+WorkSphere synthetic security policy: Report suspected phishing to the Security Operations team. Password reset links expire after 20 minutes.

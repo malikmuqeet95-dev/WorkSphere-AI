@@ -62,10 +62,12 @@ def counter_key(settings: AuthSettings, dimension: str, identity: str) -> str:
 def consume(client: Redis, key: str, *, maximum: int, seconds: int) -> None:
     try:
         count, ttl = client.eval(LUA, 1, key, seconds)
+        if type(count) is not int or type(ttl) is not int or count < 1 or ttl < 0:
+            raise ValueError("Invalid rate-store result")
     except (RedisError, ValueError, TypeError):
         raise RateUnavailable() from None
-    if int(count) > maximum:
-        raise RateLimited(max(1, int(ttl)))
+    if count > maximum:
+        raise RateLimited(max(1, ttl))
 
 
 def enforce(client, settings, *, action: str, ip: str, email: str | None = None):

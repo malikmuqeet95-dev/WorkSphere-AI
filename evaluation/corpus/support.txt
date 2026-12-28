@@ -1,0 +1,1 @@
+WorkSphere synthetic support policy: Routine support tickets have a response target of 8 business hours. Urgent tickets have a response target of 1 business hour.

@@ -78,6 +78,14 @@ export default function WorkspaceDetailPage() {
               </div>
               <span aria-hidden="true">→</span>
             </Link>
+            <Link className={extra.featureCard} href={path + "/workflows"}>
+              <span className={extra.featureIcon} aria-hidden="true">✓</span>
+              <div>
+                <h2>Agent workflows</h2>
+                <p>Run knowledge tools and review protected internal requests.</p>
+              </div>
+              <span aria-hidden="true">→</span>
+            </Link>
           </div>
         </div>
       ) : null}
