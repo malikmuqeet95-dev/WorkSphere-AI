@@ -39,21 +39,13 @@ export type RequestOptions = {
   csrf?: boolean;
   signal?: AbortSignal;
 };
-export type Transport = <T>(
-  path: string,
-  options?: RequestOptions,
-) => Promise<T>;
+export type Transport = <T>(path: string, options?: RequestOptions) => Promise<T>;
 
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly requestId?: string;
-  constructor(
-    status: number,
-    code: string,
-    message: string,
-    requestId?: string,
-  ) {
+  constructor(status: number, code: string, message: string, requestId?: string) {
     super(message);
     this.name = "ApiError";
     this.status = status;
@@ -64,21 +56,22 @@ export class ApiError extends Error {
 
 export function errorMessage(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.status === 429)
-      return "Too many requests. Please wait and try again.";
+    if (error.code === "CONNECTORS_MIGRATION")
+      return "Connectors require database migration 0003_connectors.";
+    if (error.code === "CONNECTORS_DISABLED")
+      return "Configure WS_CONNECTOR_KEY on the API and worker to enable imports.";
+    if (error.status === 429) return "Too many requests. Please wait and try again.";
     if (error.status === 503 || error.status === 0)
       return "The service is unavailable. Please try again.";
-    if (error.status === 401)
-      return "Your credentials or session are no longer valid.";
+    if (error.status === 401) return "Your credentials or session are no longer valid.";
     if (error.status === 403) return "This action is not permitted.";
     if (error.status === 404)
       return "This resource is unavailable or you no longer have access.";
-    if (error.status === 409)
-      return "This action conflicts with an existing record.";
+    if (error.status === 409) return "This action conflicts with an existing record.";
     if (error.status === 413) return "File exceeds the 20 MiB limit.";
-    if (error.status === 415) return "Choose a PDF, DOCX, TXT or CSV file.";
-    if (error.status === 422)
-      return "Please check the information you entered.";
+    if (error.status === 415)
+      return "Choose a PDF, DOCX, TXT, CSV, XLSX, PNG or JPEG file.";
+    if (error.status === 422) return "Please check the information you entered.";
   }
   return "Something went wrong. Please try again.";
 }
@@ -109,13 +102,12 @@ export function createTransport(
       throw new Error("Expected an API-relative path");
     }
     const target = new URL(root + path);
-    if (
-      target.origin !== url.origin ||
-      !target.pathname.startsWith("/api/v1/")
-    ) {
+    if (target.origin !== url.origin || !target.pathname.startsWith("/api/v1/")) {
       throw new Error("API path escapes base URL");
     }
-    const headers = new Headers({ Accept: options.response === "stream" ? "text/event-stream" : "application/json" });
+    const headers = new Headers({
+      Accept: options.response === "stream" ? "text/event-stream" : "application/json",
+    });
     const multipart = options.body instanceof FormData;
     if (options.body !== undefined && !multipart)
       headers.set("Content-Type", "application/json");
@@ -142,7 +134,13 @@ export function createTransport(
       throw new ApiError(0, "NETWORK_ERROR", "Unable to reach the API.");
     }
     if (response.ok && options.response === "stream") {
-      if (!response.body || !response.headers.get("Content-Type")?.toLowerCase().startsWith("text/event-stream")) {
+      if (
+        !response.body ||
+        !response.headers
+          .get("Content-Type")
+          ?.toLowerCase()
+          .startsWith("text/event-stream")
+      ) {
         await response.body?.cancel().catch(() => {});
         throw new ApiError(0, "INVALID_RESPONSE", "Invalid streaming response.");
       }
@@ -166,9 +164,7 @@ export function createTransport(
       } | null;
       throw new ApiError(
         response.status,
-        typeof shape?.error?.code === "string"
-          ? shape.error.code
-          : "HTTP_ERROR",
+        typeof shape?.error?.code === "string" ? shape.error.code : "HTTP_ERROR",
         "Request failed.",
         response.headers.get("X-Request-ID") ?? undefined,
       );
@@ -284,10 +280,7 @@ export class SessionClient {
     const operation = this.lock(async () => {
       this.check(generation);
       try {
-        const grant = await this.transport<AccessGrant>(
-          "/auth/refresh",
-          COOKIE_POST,
-        );
+        const grant = await this.transport<AccessGrant>("/auth/refresh", COOKIE_POST);
         this.check(generation);
         await this.acceptGrant(grant, generation, expectedUser);
       } catch (error) {
@@ -295,9 +288,7 @@ export class SessionClient {
         this.access = null;
         this.publish({
           status:
-            error instanceof ApiError && error.status === 401
-              ? "guest"
-              : "unavailable",
+            error instanceof ApiError && error.status === 401 ? "guest" : "unavailable",
           user: null,
         });
         throw error;
@@ -351,8 +342,7 @@ export class SessionClient {
   ): Promise<T> => {
     const generation = this.generation;
     const originalToken = this.access;
-    if (!originalToken || this.state.status !== "authenticated")
-      throw changed();
+    if (!originalToken || this.state.status !== "authenticated") throw changed();
     try {
       const data = await this.transport<T>(path, {
         ...options,
@@ -374,8 +364,7 @@ export class SessionClient {
       // A concurrent request might have already completed the refresh.
       if (this.access === originalToken) await this.refresh();
       this.check(generation);
-      if (options.signal?.aborted)
-        throw new DOMException("Aborted", "AbortError");
+      if (options.signal?.aborted) throw new DOMException("Aborted", "AbortError");
       if (!this.access) throw changed();
       try {
         const data = await this.transport<T>(path, {

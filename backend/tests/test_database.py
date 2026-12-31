@@ -4,6 +4,7 @@ import pytest
 from sqlalchemy.exc import OperationalError
 
 from app.core.config import Settings
+from app.db.migration_support import REVISION
 from app.db.session import get_db
 
 
@@ -60,10 +61,26 @@ def test_session_rolls_back_on_error():
     session.close.assert_called_once()
 
 
-def test_readiness_success():
+def test_version_preserves_explicit_release_tags():
+    assert Settings(_env_file=None, app_version="0.1.0-dev").app_version == "1.3.0"
+    assert Settings(_env_file=None, app_version="stage-rc1").app_version == "stage-rc1"
+
+
+@pytest.mark.parametrize(
+    "heads, status",
+    [
+        ([REVISION], 200),
+        ([], 503),
+        (["0003_connectors"], 503),
+        ([REVISION, "other"], 503),
+    ],
+)
+def test_readiness_schema(heads, status):
     from app.api.v1.endpoints.system import readiness
 
     engine = MagicMock()
+    conn = engine.connect.return_value.__enter__.return_value
+    conn.scalars.return_value.all.return_value = heads
 
     with patch(
         "app.api.v1.endpoints.system.get_engine",
@@ -71,7 +88,7 @@ def test_readiness_success():
     ):
         response = readiness()
 
-    assert response.status_code == 200
+    assert response.status_code == status
 
 
 def test_readiness_database_failure():

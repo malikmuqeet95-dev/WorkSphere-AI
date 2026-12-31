@@ -35,7 +35,7 @@ from app.models.entities import (
     InternalRequest,
     LLMUsageEvent,
 )
-from app.services import phase4
+from app.services import workspace as workspace_service
 
 logger = logging.getLogger(__name__)
 # Grace period for an interrupted worker; replay never starts a second execution.
@@ -69,7 +69,14 @@ def safe_code(exc):
         "AGENT_BUDGET",
     }:
         return str(exc)
-    if isinstance(exc, (phase4.NotFound, phase4.Unauthorized, phase4.Forbidden)):
+    if isinstance(
+        exc,
+        (
+            workspace_service.NotFound,
+            workspace_service.Unauthorized,
+            workspace_service.Forbidden,
+        ),
+    ):
         return "AGENT_SCOPE_UNAVAILABLE"
     return "AGENT_EXECUTION_FAILED"
 
@@ -117,7 +124,7 @@ def sources_current(db, wid, output):
 def start(factory, actor, wid, data, settings, *, executor=execute_graph):
     payload = data.input.model_dump(mode="json")
     with factory() as db, db.begin():
-        phase4.access(db, actor, wid, lock=True)
+        workspace_service.access(db, actor, wid, workflow=True, lock=True)
         run = db.scalar(
             select(AgentRun)
             .where(
@@ -129,7 +136,7 @@ def start(factory, actor, wid, data, settings, *, executor=execute_graph):
         )
         if run:
             if run.input_payload != payload or run.workflow_type != data.workflow_type:
-                raise phase4.Conflict("Idempotency key already used")
+                raise workspace_service.Conflict("Idempotency key already used")
             expire_running(db, run, now_utc())
             if run.status == "AWAITING_APPROVAL":
                 approval = approval_for(db, run)
@@ -166,7 +173,7 @@ def start(factory, actor, wid, data, settings, *, executor=execute_graph):
         logger.warning("Agent run failed: %s", error)
     # No network/model request is performed while the workspace is locked.
     with factory() as db, db.begin():
-        phase4.access(db, actor, wid, lock=True)
+        workspace_service.access(db, actor, wid, workflow=True, lock=True)
         run = owned_run(db, actor, wid, rid)
         expire_running(db, run, now_utc())
         if run.status != "RUNNING":
@@ -176,7 +183,7 @@ def start(factory, actor, wid, data, settings, *, executor=execute_graph):
         else:
             state = outcome["state"]
             if state.status != "RUNNING":
-                raise phase4.Conflict("Invalid graph result")
+                raise workspace_service.Conflict("Invalid graph result")
             save_state(run, state)
             for event in outcome.get("usage", []):
                 meta = event["meta"]
@@ -195,7 +202,7 @@ def start(factory, actor, wid, data, settings, *, executor=execute_graph):
                 )
             if outcome.get("draft"):
                 if data.input.operation != "prepare_internal_request":
-                    raise phase4.Conflict("Invalid protected route")
+                    raise workspace_service.Conflict("Invalid protected route")
                 prepare(db, run, data.input.request, now_utc())
             else:
                 output = outcome["result"]
@@ -238,7 +245,7 @@ def summary(run):
 
 def detail(factory, actor, wid, rid):
     with factory() as db, db.begin():
-        phase4.access(db, actor, wid, lock=True)
+        workspace_service.access(db, actor, wid, lock=True)
         run = owned_run(db, actor, wid, rid)
         expire_running(db, run, now_utc())
         approval = approval_for(db, run)
@@ -279,7 +286,7 @@ def detail(factory, actor, wid, rid):
 
 def list_runs(factory, actor, wid, paging):
     with factory() as db, db.begin():
-        phase4.access(db, actor, wid, lock=True)
+        workspace_service.access(db, actor, wid, lock=True)
         filters = (AgentRun.workspace_id == wid, AgentRun.user_id == actor)
         total = db.scalar(select(func.count()).select_from(AgentRun).where(*filters))
         rows = db.scalars(
@@ -316,7 +323,7 @@ def request_view(row):
 
 def list_requests(factory, actor, wid, paging):
     with factory() as db, db.begin():
-        phase4.access(db, actor, wid)
+        workspace_service.access(db, actor, wid)
         filters = (InternalRequest.workspace_id == wid,)
         total = db.scalar(
             select(func.count()).select_from(InternalRequest).where(*filters)
@@ -338,7 +345,7 @@ def list_requests(factory, actor, wid, paging):
 
 def request_detail(factory, actor, wid, qid):
     with factory() as db, db.begin():
-        phase4.access(db, actor, wid)
+        workspace_service.access(db, actor, wid)
         row = db.scalar(
             select(InternalRequest).where(
                 InternalRequest.workspace_id == wid,
@@ -346,5 +353,5 @@ def request_detail(factory, actor, wid, qid):
             )
         )
         if row is None:
-            raise phase4.NotFound("Request not found")
+            raise workspace_service.NotFound("Request not found")
         return request_view(row)

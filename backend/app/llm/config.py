@@ -9,7 +9,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from app.core.config import PROJECT_ROOT
 
 GROQ_MODELS = frozenset({"openai/gpt-oss-20b", "openai/gpt-oss-120b"})
-LOCAL_MODELS = frozenset({"qwen2.5:1.5b", "qwen2.5:7b"})
+LOCAL_MODELS = frozenset({"qwen2.5:1.5b", "qwen2.5:7b", "llama3.2:3b"})
 DEFAULT_MODELS = {"groq": "openai/gpt-oss-20b", "ollama": "qwen2.5:1.5b"}
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 OLLAMA_URL = "http://127.0.0.1:11434/api/chat"

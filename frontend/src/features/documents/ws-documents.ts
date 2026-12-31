@@ -22,10 +22,8 @@ export type DocumentQueued = {
 };
 export type DocumentIntent = "delete" | "retry";
 
-const root = (wid: string) =>
-  `/workspaces/${encodeURIComponent(wid)}/documents`;
-const record = (wid: string, did: string) =>
-  `${root(wid)}/${encodeURIComponent(did)}`;
+const root = (wid: string) => `/workspaces/${encodeURIComponent(wid)}/documents`;
+const record = (wid: string, did: string) => `${root(wid)}/${encodeURIComponent(did)}`;
 
 export function listDocuments(
   client: SessionClient,
@@ -79,7 +77,12 @@ export type JobRecord = {
   error_message: string | null;
 };
 
-export function getJob(client: SessionClient, wid: string, jid: string, signal?: AbortSignal) {
+export function getJob(
+  client: SessionClient,
+  wid: string,
+  jid: string,
+  signal?: AbortSignal,
+) {
   return client.request<JobRecord>(
     `/workspaces/${encodeURIComponent(wid)}/jobs/${encodeURIComponent(jid)}`,
     { signal },
@@ -100,10 +103,7 @@ const labels: Record<string, string> = {
 export function documentStatus(status: string) {
   return Object.hasOwn(labels, status) ? labels[status] : "Unknown";
 }
-export function availableIntents(
-  status: string,
-  admin: boolean,
-): DocumentIntent[] {
+export function availableIntents(status: string, admin: boolean): DocumentIntent[] {
   if (!admin) return [];
   switch (status) {
     case "FAILED":

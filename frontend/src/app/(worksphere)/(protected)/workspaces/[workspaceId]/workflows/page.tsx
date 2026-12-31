@@ -1,4 +1,6 @@
 "use client";
+import { PageHeader, Card } from "@/components/ui/ws-ui";
+
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Loading, Notice, styles } from "../../../../../../components/ui/ws-ui";
@@ -14,7 +16,7 @@ export default function WorkflowPage() {
   const uid = state.user?.id ?? "";
   return (
     <>
-      <div className={styles.pageHeader}>
+      <PageHeader>
         <div>
           <Link
             className={styles.textLink}
@@ -24,22 +26,19 @@ export default function WorkflowPage() {
           </Link>
           <h1>Agent workflows</h1>
         </div>
-      </div>
+      </PageHeader>
       {workspace.isPending ? (
         <Loading label="Checking workspace access…" />
       ) : workspace.isError ? (
-        <section className={styles.panel}>
+        <Card>
           <Notice error>{errorMessage(workspace.error)}</Notice>
-          <button
-            className={styles.secondary}
-            onClick={() => void workspace.refetch()}
-          >
+          <button className={styles.secondary} onClick={() => void workspace.refetch()}>
             Try again
           </button>
-        </section>
-      ) : (
-        uid ? <WorkflowWorkspace key={uid + ":" + workspaceId} wid={workspaceId} uid={uid} /> : null
-      )}
+        </Card>
+      ) : uid ? (
+        <WorkflowWorkspace key={uid + ":" + workspaceId} wid={workspaceId} uid={uid} />
+      ) : null}
     </>
   );
 }

@@ -11,7 +11,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.db.session import get_session_factory
-from app.ingestion.chunking import chunk_units
+from app.ingestion.chunking import configured_chunks as chunk_units
 from app.ingestion.dispatch import job_query
 from app.ingestion.embeddings import (
     BATCH_SIZE,
@@ -233,6 +233,21 @@ def process(claim):
         job.status = "SUCCEEDED"
         job.finished_at = now()
         clear_lease(job)
+        if not doc.is_current:
+            active = db.scalar(
+                select(Document)
+                .where(
+                    Document.workspace_id == claim.wid,
+                    Document.series_id == doc.series_id,
+                    Document.is_current.is_(True),
+                )
+                .with_for_update()
+            )
+            if not active or active.status != "READY" or active.version >= doc.version:
+                raise StaleClaim
+            active.is_current = False
+            db.flush()
+            doc.is_current = True
         doc.status = "READY"
         db.add(
             AuditLog(
@@ -279,7 +294,9 @@ def run_job(jid):
     except StaleClaim:
         return "SKIPPED"
     except ParseRejected as exc:
-        return fail_claim(claim, exc.code, False)
+        return fail_claim(
+            claim, exc.code, exc.code in {"OCR_TIMEOUT", "OCR_UNAVAILABLE"}
+        )
     except (
         StorageUnavailable,
         ModelUnavailable,

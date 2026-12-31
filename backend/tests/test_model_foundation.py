@@ -20,7 +20,8 @@ def test_constraint_naming_convention():
 def test_workspace_roles():
     assert {role.value for role in WorkspaceRole} == {
         "ADMIN",
-        "MEMBER",
+        "EDITOR",
+        "VIEWER",
     }
 
 

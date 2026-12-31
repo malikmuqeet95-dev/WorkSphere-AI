@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.ingestion.embeddings import EMBEDDING_VERSION, get_encoder
 from app.ingestion.vectors import IndexUnavailable, VectorIndex
-from app.models.entities import Document, DocumentChunk
+from app.models.entities import AuditLog, Document, DocumentChunk
 from app.retrieval.common import (
     MAX_CANDIDATES,
     MAX_READY_DOCS,
@@ -21,9 +21,9 @@ from app.retrieval.common import (
 from app.retrieval.dense import retrieve_dense
 from app.retrieval.fusion import fuse
 from app.retrieval.sparse import retrieve_sparse
-from app.schemas.phase9 import Passage, SearchRequest, SearchResponse
+from app.schemas.rag import Passage, SearchRequest, SearchResponse
 from app.security.search_cache import open_cache
-from app.services import phase4
+from app.services import workspace as workspace_service
 
 
 @dataclass(frozen=True)
@@ -36,18 +36,27 @@ class VerifiedChunk:
     content: str
 
 
-def ready_scope(db: Session, actor: UUID, wid: UUID):
+def ready_scope(db: Session, actor: UUID, wid: UUID, document_ids=(), file_type=None):
     with db.begin():
-        phase4.access(db, actor, wid)
+        workspace_service.access(db, actor, wid)
         rows = db.execute(
             select(Document.id, Document.index_generation)
-            .where(Document.workspace_id == wid, Document.status == "READY")
+            .where(
+                Document.workspace_id == wid,
+                Document.id.in_(document_ids) if document_ids else True,
+                Document.filename.ilike("%." + file_type) if file_type else True,
+                Document.is_current.is_(True),
+                Document.status == "READY",
+            )
             .order_by(Document.id)
             .limit(MAX_READY_DOCS + 1)
         ).all()
         if len(rows) > MAX_READY_DOCS:
             raise SearchScopeTooLarge("Too many ready documents for bounded MVP search")
-        return dict(rows)
+        scope = dict(rows)
+        if document_ids and not file_type and set(document_ids) != scope.keys():
+            raise workspace_service.NotFound()
+        return scope
 
 
 def authorized_rows(db, actor, wid, dense, sparse):
@@ -56,7 +65,7 @@ def authorized_rows(db, actor, wid, dense, sparse):
     with db.begin():
         # Short workspace lock coordinates with membership and lifecycle mutations.
         # No inference or network calls while holding this lock.
-        phase4.access(db, actor, wid, lock=True)
+        workspace_service.access(db, actor, wid, lock=True)
         rows = (
             db.execute(
                 select(DocumentChunk, Document.filename)
@@ -71,6 +80,7 @@ def authorized_rows(db, actor, wid, dense, sparse):
                     DocumentChunk.id.in_(ids),
                     Document.workspace_id == wid,
                     DocumentChunk.workspace_id == wid,
+                    Document.is_current.is_(True),
                     Document.status == "READY",
                     Document.index_generation == DocumentChunk.index_generation,
                     DocumentChunk.embedding_version == EMBEDDING_VERSION,
@@ -119,7 +129,15 @@ def search(
     encoder=None,
 ):
     started = monotonic()
-    scope = ready_scope(db, actor, wid)
+    if request.advanced:
+        from app.retrieval.advanced import expand
+
+        return expand(db, actor, wid, request, index=index, encoder=encoder)
+    scope = (
+        ready_scope(db, actor, wid, request.document_ids, request.file_type)
+        if request.document_ids or request.file_type
+        else ready_scope(db, actor, wid)
+    )
     dense, sparse = [], []
     # Injected test indexes/encoders never use the real cache.
     cache = (
@@ -176,11 +194,29 @@ def search(
         )
         for rank, hit in enumerate(ranked, 1)
     ]
+    elapsed = round((monotonic() - started) * 1000)
+    if db is not None and (encoder is not None or cache is not None):
+        with db.begin():
+            workspace_service.access(db, actor, wid)
+            db.add(
+                AuditLog(
+                    workspace_id=wid,
+                    actor_user_id=actor,
+                    action="RETRIEVAL_MEASURED",
+                    resource_type="search",
+                    metadata_={
+                        "latency_ms": elapsed,
+                        "cache": None
+                        if cache is None
+                        else ("hit" if cached is not None else "miss"),
+                    },
+                )
+            )
     return SearchResponse(
         mode=request.mode,
         score_kind={"dense": "cosine", "sparse": "bm25", "hybrid": "rrf"}[request.mode],
         count=len(items),
         limit=request.limit,
-        latency_ms=round((monotonic() - started) * 1000),
+        latency_ms=elapsed,
         items=items,
     )

@@ -17,7 +17,7 @@ from app.api.v1.http_security import Actor, AuthConfig, SecureRoute
 from app.core.auth_rate_limit import consume, counter_key, get_rate_redis
 from app.db.session import get_session_factory
 from app.llm.config import LLMSettings, get_llm_settings
-from app.schemas.phase4 import Pagination
+from app.schemas.workspace import Pagination
 
 router = APIRouter(
     prefix="/workspaces/{wid}", tags=["agent-workflows"], route_class=SecureRoute

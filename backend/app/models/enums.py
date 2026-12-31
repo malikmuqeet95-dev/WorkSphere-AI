@@ -3,7 +3,8 @@ from enum import StrEnum
 
 class WorkspaceRole(StrEnum):
     ADMIN = "ADMIN"
-    MEMBER = "MEMBER"
+    VIEWER = "VIEWER"
+    EDITOR = "EDITOR"
 
 
 class DocumentStatus(StrEnum):

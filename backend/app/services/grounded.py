@@ -6,15 +6,31 @@ from app.ingestion.embeddings import EMBEDDING_VERSION
 from app.models.entities import Document, DocumentChunk
 from app.retrieval.context import build_search_context
 from app.retrieval.rerank import rerank
-from app.schemas.phase9 import SearchRequest
+from app.schemas.rag import SearchRequest
 from app.services import retrieval
 
 
-def prepare(db, actor, wid, question):
+def prepare(db, actor, wid, question, *, document_ids=(), advanced=False, previous=""):
+    from app.retrieval.advanced import rewrite
+    from app.retrieval.context import Grounding
+
+    query = rewrite(question, previous) if advanced else question
     found = retrieval.search(
-        db, actor, wid, SearchRequest(query=question, mode="hybrid", limit=20)
+        db,
+        actor,
+        wid,
+        SearchRequest(
+            query=query,
+            mode="hybrid",
+            limit=20,
+            document_ids=list(document_ids),
+            advanced=advanced or len(document_ids) > 1,
+        ),
     )
-    return build_search_context(question, rerank(question, found.items))
+    context = build_search_context(question, rerank(query, found.items))
+    if document_ids and set(document_ids) != {p.document_id for p in context.sources}:
+        return Grounding(None, ())
+    return context
 
 
 def still_current(db, wid, sources):
@@ -33,6 +49,7 @@ def still_current(db, wid, sources):
         .where(
             DocumentChunk.workspace_id == wid,
             Document.workspace_id == wid,
+            Document.is_current.is_(True),
             Document.status == "READY",
             DocumentChunk.index_generation == Document.index_generation,
             DocumentChunk.embedding_version == EMBEDDING_VERSION,

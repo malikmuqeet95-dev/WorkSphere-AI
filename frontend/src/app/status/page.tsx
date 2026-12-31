@@ -1,6 +1,6 @@
-﻿import { getBackendHealth } from "@/services/health";
+import { Brand, Card, Badge } from "@/components/ui/ws-ui";
+import { getBackendHealth } from "@/services/health";
 
-// export const dynamic = "force-dynamic";
 export const instant = false;
 
 export default async function StatusPage() {
@@ -8,31 +8,23 @@ export default async function StatusPage() {
   const online = backend.status === "online";
 
   return (
-    <main className="min-h-screen bg-slate-950 px-6 py-20 text-white">
-      <section className="mx-auto max-w-2xl">
-        <h1 className="text-3xl font-bold">System Status</h1>
-
-        <p className="mt-3 text-slate-400">WorkSphere AI development environment.</p>
-
-        <div className="mt-8 rounded-xl border border-slate-800 bg-slate-900 p-6">
-          <div className="flex items-center justify-between">
-            <h2 className="font-semibold">Frontend</h2>
-            <span className="text-green-400">Online</span>
+    <main className="mx-auto max-w-2xl px-6 py-16">
+      <Brand />
+      <h1 className="my-8 text-3xl">System Status</h1>
+      <Card>
+        {[
+          ["Frontend", true],
+          ["FastAPI Backend", online],
+        ].map(([name, up]) => (
+          <div key={String(name)} className="flex items-center justify-between py-3">
+            <h2>{name}</h2>
+            <Badge status={up ? "READY" : "FAILED"}>{up ? "Online" : "Offline"}</Badge>
           </div>
-
-          <div className="mt-6 flex items-center justify-between">
-            <h2 className="font-semibold">FastAPI Backend</h2>
-
-            <span className={online ? "text-green-400" : "text-red-400"}>
-              {online ? "Online" : "Offline"}
-            </span>
-          </div>
-        </div>
-
-        <p className="mt-6 text-sm text-slate-500">
-          Refresh this page to check the latest backend status.
-        </p>
-      </section>
+        ))}
+      </Card>
+      <p className="mt-5 text-sm text-slate-600">
+        Refresh this page to check the latest backend status.
+      </p>
     </main>
   );
 }

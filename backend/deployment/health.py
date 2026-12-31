@@ -4,11 +4,12 @@ import sys
 
 
 def main():
+    from sqlalchemy import text
+
     from app.core.auth_rate_limit import get_rate_redis
     from app.db.session import get_engine
     from app.ingestion.storage import ObjectStore
     from app.ingestion.vectors import VectorIndex
-    from sqlalchemy import text
 
     with get_engine().connect() as connection:
         assert connection.execute(text("SELECT 1")).scalar_one() == 1

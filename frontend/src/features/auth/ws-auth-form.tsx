@@ -3,7 +3,15 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import { Brand, Loading, Notice, styles } from "../../components/ui/ws-ui";
+import { ProductPreview } from "../../components/ui/product-preview";
+import {
+  Input,
+  Button,
+  Brand,
+  Loading,
+  Notice,
+  styles,
+} from "../../components/ui/ws-ui";
 import { errorMessage } from "../../lib/ws-session";
 import { useAuth } from "./ws-auth-provider";
 
@@ -27,10 +35,7 @@ export function AuthForm({ register = false }: { register?: boolean }) {
     setError("");
     setBusy(true);
     try {
-      if (
-        register &&
-        ([...password].length < 12 || [...password].length > 128)
-      ) {
+      if (register && ([...password].length < 12 || [...password].length > 128)) {
         setError("Use a password between 12 and 128 characters.");
         return;
       }
@@ -55,28 +60,11 @@ export function AuthForm({ register = false }: { register?: boolean }) {
 
   return (
     <div className={styles.authPage}>
-      <aside className={styles.authVisual}>
+      <aside className={`${styles.authVisual} ${styles.dark}`}>
         <Brand />
         <div>
           <h1>Your team’s knowledge, in one place.</h1>
-          <p>Organize workspaces and collaborate with your team.</p>
-          <div className={styles.diagram} aria-hidden="true">
-            <div>
-              <b>Team workspace</b>
-              <span />
-              <span />
-            </div>
-            <div>
-              <b>Documents</b>
-              <span />
-              <span />
-            </div>
-            <div>
-              <b>Members</b>
-              <span />
-              <span />
-            </div>
-          </div>
+          <ProductPreview />
         </div>
         <footer>WorkSphere AI · Enterprise knowledge platform</footer>
       </aside>
@@ -99,9 +87,7 @@ export function AuthForm({ register = false }: { register?: boolean }) {
               </p>
               {created ? (
                 <>
-                  <Notice>
-                    Account created successfully. You can now sign in.
-                  </Notice>
+                  <Notice>Account created successfully. You can now sign in.</Notice>
                   <p className={styles.switch}>
                     <Link href="/login">Continue to sign in →</Link>
                   </p>
@@ -110,15 +96,15 @@ export function AuthForm({ register = false }: { register?: boolean }) {
                 <form className={styles.form} onSubmit={submit}>
                   {state.status === "unavailable" && (
                     <Notice error>
-                      We could not restore your session. Check the API
-                      connection or sign in again.
+                      We could not restore your session. Check the API connection or
+                      sign in again.
                     </Notice>
                   )}
                   {error && <Notice error>{error}</Notice>}
                   {register && (
                     <div className={styles.field}>
                       <label htmlFor="ws-name">Full name</label>
-                      <input
+                      <Input
                         id="ws-name"
                         autoComplete="name"
                         maxLength={150}
@@ -130,7 +116,7 @@ export function AuthForm({ register = false }: { register?: boolean }) {
                   )}
                   <div className={styles.field}>
                     <label htmlFor="ws-email">Email address</label>
-                    <input
+                    <Input
                       id="ws-email"
                       type="email"
                       autoComplete="email"
@@ -143,41 +129,27 @@ export function AuthForm({ register = false }: { register?: boolean }) {
                   </div>
                   <div className={styles.field}>
                     <label htmlFor="ws-password">Password</label>
-                    <input
+                    <Input
                       id="ws-password"
                       type="password"
-                      autoComplete={
-                        register ? "new-password" : "current-password"
-                      }
+                      autoComplete={register ? "new-password" : "current-password"}
                       maxLength={256}
                       required
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                     />
                     {register && (
-                      <small>
-                        At least 12 characters. Choose a unique password.
-                      </small>
+                      <small>Choose a unique password with 12 to 128 characters.</small>
                     )}
                   </div>
-                  <button
-                    type="submit"
-                    className={styles.primary}
-                    disabled={busy}
-                  >
-                    {busy
-                      ? "Please wait…"
-                      : register
-                        ? "Create account"
-                        : "Sign in"}
-                  </button>
+                  <Button type="submit" disabled={busy}>
+                    {busy ? "Please wait…" : register ? "Create account" : "Sign in"}
+                  </Button>
                 </form>
               )}
               {!created && (
                 <p className={styles.switch}>
-                  {register
-                    ? "Already have an account? "
-                    : "New to WorkSphere? "}
+                  {register ? "Already have an account? " : "New to WorkSphere? "}
                   <Link href={register ? "/login" : "/register"}>
                     {register ? "Sign in" : "Create account"}
                   </Link>

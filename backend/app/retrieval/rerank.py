@@ -6,7 +6,7 @@ from functools import lru_cache
 from threading import Lock
 
 from app.ingestion.embeddings import ModelUnavailable
-from app.schemas.phase9 import Passage
+from app.schemas.rag import Passage
 
 MODEL = "Xenova/ms-marco-MiniLM-L-6-v2"
 MAX_RERANK = 20

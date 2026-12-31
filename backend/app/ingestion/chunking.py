@@ -100,3 +100,101 @@ def chunk_units(
             break
         start = max(start + 1, end - overlap)
     return chunks
+
+
+def structured_chunks(
+    units, tokenizer, did, generation, filename, mime, sha, *, target=384, overlap=48
+):
+    """Keep section and table boundaries while reusing the v1 offset splitter."""
+    from itertools import groupby
+
+    from app.ingestion.parsers import Unit
+
+    output = []
+    version = f"layout-v2-{target}-{overlap}"
+    section = ""
+
+    def groups():
+        nonlocal section
+        parent = 0
+        for unit in units:
+            kind = unit.structure.get("kind")
+            if kind == "heading":
+                parent += 1
+                section = unit.text[:160]
+            loc = unit.locator
+            yield (
+                (
+                    parent,
+                    section,
+                    loc.get("page"),
+                    loc.get("table"),
+                    loc.get("sheet"),
+                    kind == "table",
+                ),
+                unit,
+            )
+
+    for key, group in groupby(groups(), lambda row: row[0]):
+        rows = [u for _, u in group]
+        if key[-1]:
+            header = rows[0].structure["cells"]
+            if sum(len(v) + 2 for v in header) * len(rows) > 2000000:
+                raise ParseRejected("EXTRACTION_LIMIT")
+            rows = [
+                rows[0],
+                *(
+                    Unit(
+                        " | ".join(
+                            f"{header[i] if i < len(header) else i + 1}: {cell}"
+                            for i, cell in enumerate(row.structure["cells"])
+                        ),
+                        row.locator,
+                    )
+                    for row in rows[1:]
+                ),
+            ]
+        for chunk in chunk_units(
+            rows,
+            tokenizer,
+            did,
+            generation,
+            filename,
+            mime,
+            sha,
+            target=target,
+            overlap=overlap,
+        ):
+            i = len(output)
+            if i >= MAX_CHUNKS:
+                raise ParseRejected("CHUNKING_LIMIT")
+            metadata = {
+                **chunk.metadata,
+                "chunking_version": version,
+                "parent": key[0],
+                "section": key[1],
+                "table": key[-1],
+            }
+            output.append(
+                Chunk(
+                    uuid5(did, f"{generation}:{version}:{i}"),
+                    i,
+                    chunk.text,
+                    chunk.token_count,
+                    chunk.locator,
+                    metadata,
+                )
+            )
+    return output
+
+
+def configured_chunks(*args):
+    import os
+
+    if os.getenv("WS_CHUNKING", "source-offsets-v1") == "layout-v2":
+        return structured_chunks(
+            *args,
+            target=int(os.getenv("WS_CHUNK_TARGET", "384")),
+            overlap=int(os.getenv("WS_CHUNK_OVERLAP", "48")),
+        )
+    return chunk_units(*args)

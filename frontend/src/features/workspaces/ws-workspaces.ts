@@ -23,11 +23,7 @@ export function createWorkspace(
   });
 }
 
-export function getWorkspace(
-  client: SessionClient,
-  id: string,
-  signal?: AbortSignal,
-) {
+export function getWorkspace(client: SessionClient, id: string, signal?: AbortSignal) {
   return client.request<Workspace>(`/workspaces/${encodeURIComponent(id)}`, {
     signal,
   });

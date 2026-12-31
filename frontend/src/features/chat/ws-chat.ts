@@ -18,6 +18,7 @@ export type Citation = {
   filename?: string | null;
 };
 export type ChatMessage = {
+  knowledge?: boolean;
   id: string;
   workspace_id: string;
   conversation_id: string;
@@ -31,10 +32,7 @@ export type ChatMessage = {
 function object(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
-function parsePage<T>(
-  value: unknown,
-  valid: (item: unknown) => item is T,
-): Page<T> {
+function parsePage<T>(value: unknown, valid: (item: unknown) => item is T): Page<T> {
   if (
     !object(value) ||
     !Array.isArray(value.items) ||
@@ -72,9 +70,7 @@ export function parseMessages(data: unknown, wid: string, cid: string) {
       v.conversation_id === cid &&
       (v.role === "USER" || v.role === "ASSISTANT") &&
       typeof v.content === "string" &&
-      (v.status === "STREAMING" ||
-        v.status === "COMPLETED" ||
-        v.status === "FAILED") &&
+      (v.status === "STREAMING" || v.status === "COMPLETED" || v.status === "FAILED") &&
       typeof v.created_at === "string" &&
       (v.citations === undefined ||
         (Array.isArray(v.citations) &&
@@ -83,15 +79,21 @@ export function parseMessages(data: unknown, wid: string, cid: string) {
               object(c) &&
               typeof c.source_label === "string" &&
               typeof c.is_valid === "boolean" &&
-              (c.citation_index === undefined || (Number.isSafeInteger(c.citation_index) && Number(c.citation_index) >= 0)) &&
-              (c.source_locator === undefined || (object(c.source_locator) && !Array.isArray(c.source_locator))) &&
-              (c.document_id === undefined || c.document_id === null || typeof c.document_id === "string") &&
-              (c.filename === undefined || c.filename === null || typeof c.filename === "string"),
+              (c.citation_index === undefined ||
+                (Number.isSafeInteger(c.citation_index) &&
+                  Number(c.citation_index) >= 0)) &&
+              (c.source_locator === undefined ||
+                (object(c.source_locator) && !Array.isArray(c.source_locator))) &&
+              (c.document_id === undefined ||
+                c.document_id === null ||
+                typeof c.document_id === "string") &&
+              (c.filename === undefined ||
+                c.filename === null ||
+                typeof c.filename === "string"),
           ))),
   );
 }
-const base = (wid: string) =>
-  `/workspaces/${encodeURIComponent(wid)}/conversations`;
+const base = (wid: string) => `/workspaces/${encodeURIComponent(wid)}/conversations`;
 export async function listConversations(
   client: SessionClient,
   wid: string,
@@ -125,11 +127,24 @@ export function validCitations(message: ChatMessage) {
 }
 
 export function formatCitationLocator(locator?: Record<string, unknown>): string {
-  if (!locator || !object(locator.start) || !object(locator.end)) return "Document passage";
-  for (const [key, name] of [["page", "Page"], ["paragraph", "Paragraph"], ["row", "Row"], ["line", "Line"]] as const) {
-    const a = locator.start[key], b = locator.end[key];
-    if (typeof a === "number" && Number.isSafeInteger(a) && a > 0 &&
-        typeof b === "number" && Number.isSafeInteger(b) && b >= a) {
+  if (!locator || !object(locator.start) || !object(locator.end))
+    return "Document passage";
+  for (const [key, name] of [
+    ["page", "Page"],
+    ["paragraph", "Paragraph"],
+    ["row", "Row"],
+    ["line", "Line"],
+  ] as const) {
+    const a = locator.start[key],
+      b = locator.end[key];
+    if (
+      typeof a === "number" &&
+      Number.isSafeInteger(a) &&
+      a > 0 &&
+      typeof b === "number" &&
+      Number.isSafeInteger(b) &&
+      b >= a
+    ) {
       return a === b ? `${name} ${a}` : `${name}s ${a}–${b}`;
     }
   }
@@ -140,17 +155,45 @@ export async function createConversation(client: SessionClient, wid: string) {
   return client.request<Conversation>(base(wid), { method: "POST", body: {} });
 }
 
-export async function renameConversation(client: SessionClient, wid: string, cid: string, title: string) {
-  return client.request<Conversation>(`${base(wid)}/${encodeURIComponent(cid)}`, { method: "PATCH", body: { title } });
+export async function renameConversation(
+  client: SessionClient,
+  wid: string,
+  cid: string,
+  title: string,
+) {
+  return client.request<Conversation>(`${base(wid)}/${encodeURIComponent(cid)}`, {
+    method: "PATCH",
+    body: { title },
+  });
 }
 
-export async function deleteConversation(client: SessionClient, wid: string, cid: string) {
-  await client.request<void>(`${base(wid)}/${encodeURIComponent(cid)}`, { method: "DELETE" });
+export async function deleteConversation(
+  client: SessionClient,
+  wid: string,
+  cid: string,
+) {
+  await client.request<void>(`${base(wid)}/${encodeURIComponent(cid)}`, {
+    method: "DELETE",
+  });
 }
 
-export function sendMessage(client: SessionClient, wid: string, cid: string, content: string, id: string, signal: AbortSignal, mode: ChatMode = "general") {
+export function sendMessage(
+  client: SessionClient,
+  wid: string,
+  cid: string,
+  content: string,
+  id: string,
+  signal: AbortSignal,
+  mode: ChatMode = "general",
+  scope: { document_ids?: string[]; advanced?: boolean } = {},
+) {
   return client.request<ReadableStream<Uint8Array>>(
     `${base(wid)}/${encodeURIComponent(cid)}/messages/stream`,
-    { method: "POST", body: { content, client_request_id: id, mode }, response: "stream", signal },
+    {
+      method: "POST",
+      body: { content, client_request_id: id, mode, ...scope },
+      response: "stream",
+      signal,
+    },
   );
 }

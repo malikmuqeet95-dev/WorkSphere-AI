@@ -38,3 +38,21 @@ def reconcile_task():
         reconcile()
     except Exception:
         logger.warning("Ingestion reconciliation deferred")
+
+
+@celery_app.task(name="worksphere.connectors")
+def connector_task():
+    from app.ingestion.connectors import sweep
+
+    sweep()
+
+
+@celery_app.task(name="worksphere.automation")
+def automation_task():
+    from app.agents.schedules import sweep
+    from app.db.session import get_session_factory
+
+    try:
+        sweep(get_session_factory())
+    except Exception:
+        logger.warning("Automation reconciliation deferred")

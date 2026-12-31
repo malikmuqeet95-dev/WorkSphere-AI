@@ -1,4 +1,5 @@
 "use client";
+import { PageHeader, Card, Input, Textarea } from "@/components/ui/ws-ui";
 
 import { useRouter } from "next/navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -49,14 +50,14 @@ export default function WorkspacesPage() {
 
   return (
     <>
-      <div className={styles.pageHeader}>
+      <PageHeader>
         <div>
           <h1>Workspaces</h1>
           <p>Find and open the workspaces you have access to.</p>
         </div>
-      </div>
+      </PageHeader>
       <div className={styles.split}>
-        <section className={styles.panel}>
+        <Card>
           <div className={styles.panelHead}>
             <h2>All workspaces</h2>
             {data.page && <span>{data.page.total} total</span>}
@@ -66,10 +67,7 @@ export default function WorkspacesPage() {
             <div className={styles.pagination}>
               <span>
                 {data.page.offset + 1}–
-                {Math.min(
-                  data.page.offset + data.page.items.length,
-                  data.page.total,
-                )}{" "}
+                {Math.min(data.page.offset + data.page.items.length, data.page.total)}{" "}
                 of {data.page.total}
               </span>
               <div>
@@ -95,15 +93,15 @@ export default function WorkspacesPage() {
               Return to first page
             </button>
           )}
-        </section>
-        <section className={styles.panel} id="create-workspace">
+        </Card>
+        <Card id="create-workspace">
           <h2>Create workspace</h2>
           <p>You will become the administrator of the workspace you create.</p>
           <form className={styles.form} onSubmit={submit}>
             {error && <Notice error>{error}</Notice>}
             <div className={styles.field}>
               <label htmlFor="workspace-name">Workspace name</label>
-              <input
+              <Input
                 id="workspace-name"
                 required
                 maxLength={150}
@@ -113,10 +111,8 @@ export default function WorkspacesPage() {
               />
             </div>
             <div className={styles.field}>
-              <label htmlFor="workspace-description">
-                Description (optional)
-              </label>
-              <textarea
+              <label htmlFor="workspace-description">Description (optional)</label>
+              <Textarea
                 id="workspace-description"
                 maxLength={4000}
                 value={description}
@@ -128,7 +124,7 @@ export default function WorkspacesPage() {
               {busy ? "Creating…" : "Create workspace"}
             </button>
           </form>
-        </section>
+        </Card>
       </div>
     </>
   );

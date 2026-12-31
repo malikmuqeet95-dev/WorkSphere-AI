@@ -4,6 +4,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.config import get_settings
+from app.db.migration_support import REVISION
 from app.db.session import get_engine
 
 router = APIRouter(tags=["System"])
@@ -28,7 +29,14 @@ def version() -> dict[str, str]:
 def readiness() -> JSONResponse:
     try:
         with get_engine().connect() as connection:
-            connection.execute(text("SELECT 1"))
+            revisions = connection.scalars(
+                text("SELECT version_num FROM alembic_version")
+            )
+            if revisions.all() != [REVISION]:
+                return JSONResponse(
+                    status_code=503,
+                    content={"status": "not_ready", "database": "migration_required"},
+                )
 
     except (SQLAlchemyError, RuntimeError):
         return JSONResponse(

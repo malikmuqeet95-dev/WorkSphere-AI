@@ -10,9 +10,9 @@ from sqlalchemy import select
 
 from app.api.v1.http_security import Actor, Db, SecureRoute
 from app.models.entities import IngestionJob
-from app.repositories.phase4 import page
-from app.schemas.phase4 import Page, Pagination
-from app.services import phase4
+from app.repositories.workspace import page
+from app.schemas.workspace import Page, Pagination
+from app.services import workspace as workspace_service
 
 router = APIRouter(
     prefix="/workspaces/{wid}/jobs", tags=["jobs"], route_class=SecureRoute
@@ -58,7 +58,7 @@ def view(job):
 @router.get("", response_model=Page[JobView])
 def list_jobs(wid: UUID, db: Db, actor: Actor, paging: Annotated[Pagination, Query()]):
     with db.begin():
-        phase4.access(db, actor, wid, admin=True)
+        workspace_service.access(db, actor, wid, edit=True)
         rows, total = page(
             db,
             select(IngestionJob).where(IngestionJob.workspace_id == wid),
@@ -76,12 +76,12 @@ def list_jobs(wid: UUID, db: Db, actor: Actor, paging: Annotated[Pagination, Que
 @router.get("/{jid}", response_model=JobView)
 def get_job(wid: UUID, jid: UUID, db: Db, actor: Actor):
     with db.begin():
-        phase4.access(db, actor, wid)
+        workspace_service.access(db, actor, wid)
         job = db.scalar(
             select(IngestionJob).where(
                 IngestionJob.workspace_id == wid, IngestionJob.id == jid
             )
         )
         if job is None:
-            raise phase4.NotFound("Job not found")
+            raise workspace_service.NotFound("Job not found")
         return view(job)

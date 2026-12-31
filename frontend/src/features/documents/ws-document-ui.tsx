@@ -1,7 +1,11 @@
 "use client";
+import { Inspector } from "../product/preview";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  Badge,
+  Icon,
   Empty,
   formatDate,
   Loading,
@@ -30,11 +34,7 @@ import {
 import extra from "../workspaces/ws-knowledge.module.css";
 
 function Status({ value }: { value: string }) {
-  return (
-    <span className={extra.status} data-status={value}>
-      {documentStatus(value)}
-    </span>
-  );
+  return <Badge status={value}>{documentStatus(value)}</Badge>;
 }
 
 function DocumentDetails({
@@ -62,8 +62,7 @@ function DocumentDetails({
       query.state.data && processingActive(query.state.data.status) ? 2000 : false,
   });
   const change = useMutation({
-    mutationFn: (intent: DocumentIntent) =>
-      documentIntent(client, wid, did, intent),
+    mutationFn: (intent: DocumentIntent) => documentIntent(client, wid, did, intent),
     onSuccess: () => invalidateDocuments(cache, uid, wid),
   });
   async function apply(intent: DocumentIntent) {
@@ -117,10 +116,7 @@ function DocumentDetails({
       ) : detail.isError ? (
         <>
           <Notice error>{errorMessage(detail.error)}</Notice>
-          <button
-            className={styles.secondary}
-            onClick={() => void detail.refetch()}
-          >
+          <button className={styles.secondary} onClick={() => void detail.refetch()}>
             Try again
           </button>
         </>
@@ -148,6 +144,7 @@ function DocumentDetails({
               <dd>{formatDate(doc.updated_at)}</dd>
             </div>
           </dl>
+          <Inspector wid={wid} did={did} admin={admin} />
           {latestJob && <JobProgress wid={wid} jid={latestJob} />}
           {message && <Notice>{message}</Notice>}
           {failure && <Notice error>{failure}</Notice>}
@@ -155,7 +152,10 @@ function DocumentDetails({
             <button
               disabled={download.isPending || doc.status === "DELETING"}
               className={styles.secondary}
-              onClick={() => { setFailure(""); download.mutate(); }}
+              onClick={() => {
+                setFailure("");
+                download.mutate();
+              }}
             >
               Download
             </button>
@@ -163,9 +163,7 @@ function DocumentDetails({
               <button
                 key={intent}
                 disabled={change.isPending || detail.isFetching}
-                className={
-                  intent === "delete" ? extra.danger : styles.secondary
-                }
+                className={intent === "delete" ? extra.danger : styles.secondary}
                 onClick={() => {
                   setConfirm(intent);
                   setFailure("");
@@ -184,7 +182,7 @@ function DocumentDetails({
             >
               <p>
                 {confirm === "delete"
-                  ? "Request deletion of this document? The backend will mark it for cleanup."
+                  ? "Request deletion of this document and all versions? The backend will mark it for cleanup."
                   : "Queue another ingestion attempt for this failed document?"}
               </p>
               <div className={extra.actions}>
@@ -196,9 +194,7 @@ function DocumentDetails({
                   Cancel
                 </button>
                 <button
-                  className={
-                    confirm === "delete" ? extra.danger : styles.primary
-                  }
+                  className={confirm === "delete" ? extra.danger : styles.primary}
                   disabled={change.isPending || detail.isFetching}
                   onClick={() => void apply(confirm)}
                 >
@@ -220,12 +216,22 @@ function JobProgress({ wid, jid }: { wid: string; jid: string }) {
     queryFn: ({ signal }) => getJob(client, wid, jid, signal),
     refetchInterval: (query) => {
       const status = query.state.data?.status;
-      return status === "SUCCEEDED" || status === "FAILED" || query.state.error ? false : 2000;
+      return status === "SUCCEEDED" || status === "FAILED" || query.state.error
+        ? false
+        : 2000;
     },
   });
-  if (job.isError) return <Notice>Job status unavailable. Refresh documents for current state.</Notice>;
+  if (job.isError)
+    return (
+      <Notice>Job status unavailable. Refresh documents for current state.</Notice>
+    );
   if (job.isPending) return <Loading label="Loading ingestion status…" />;
-  return <Notice>Job: {job.data.status} · Attempts: {job.data.attempt_count}{job.data.error_code ? ` · ${job.data.error_code}` : ""}</Notice>;
+  return (
+    <Notice>
+      Job: {job.data.status} · Attempts: {job.data.attempt_count}
+      {job.data.error_code ? ` · ${job.data.error_code}` : ""}
+    </Notice>
+  );
 }
 
 function DocumentRows({
@@ -240,8 +246,12 @@ function DocumentRows({
       {records.map((doc) => (
         <li key={doc.id}>
           <button className={extra.documentRow} onClick={() => select(doc.id)}>
-            <span className={extra.fileIcon} aria-hidden="true">
-              ▤
+            <span
+              className={extra.fileIcon}
+              data-ext={doc.filename.split(".").pop()?.toLowerCase()}
+              aria-hidden="true"
+            >
+              <Icon name="file" />
             </span>
             <span className={extra.fileLabel}>
               <strong>{doc.filename}</strong>
@@ -262,12 +272,16 @@ export function DocumentManager({ wid }: { wid: string }) {
   const { client, state } = useAuth();
   const uid = state.user?.id ?? "";
   const [offset, setOffset] = useState(0);
-  const [selected, setSelected] = useState<string | null>(null);
+  const params = useSearchParams();
+  const [selected, setSelected] = useState<string | null>(params.get("item"));
+  const [filter, filterBy] = useState(""),
+    [sort, order] = useState("updated_at");
   const limit = 20;
   const cache = useQueryClient();
   const [file, setFile] = useState<File | null>(null);
   const [receipt, setReceipt] = useState<DocumentQueued | null>(null);
   const [uploadError, setUploadError] = useState("");
+  const [dragging, setDragging] = useState(false);
   const [pickerKey, setPickerKey] = useState(0);
   const upload = useMutation({
     mutationFn: (selected: File) => uploadDocument(client, wid, selected),
@@ -283,12 +297,13 @@ export function DocumentManager({ wid }: { wid: string }) {
   const documents = useQuery({
     queryKey: queryKeys.documentList(uid, wid, offset, limit),
     queryFn: ({ signal }) => listDocuments(client, wid, offset, limit, signal),
-    refetchInterval: (query) => query.state.data?.items.some((item) =>
-      processingActive(item.status)) ? 2000 : false,
+    refetchInterval: (query) =>
+      query.state.data?.items.some((item) => processingActive(item.status))
+        ? 2000
+        : false,
   });
   const permissions = useWorkspaceAdmin(wid, true);
-  const admin =
-    permissions.isSuccess && !permissions.isFetching && permissions.data;
+  const admin = permissions.isSuccess && !permissions.isFetching && permissions.data;
   const page = documents.isError ? undefined : documents.data;
   return (
     <div className={extra.stack}>
@@ -298,7 +313,7 @@ export function DocumentManager({ wid }: { wid: string }) {
             <h2>Knowledge files</h2>
             <p>
               {page
-                ? `${page.total} documents in this workspace`
+                ? `${page.total} ${page.total === 1 ? "document" : "documents"} in this workspace`
                 : "Manage document metadata and processing status."}
             </p>
           </div>
@@ -313,37 +328,83 @@ export function DocumentManager({ wid }: { wid: string }) {
             >
               Refresh
             </button>
-
           </div>
         </div>
         {admin && (
-          <form className={extra.stack} onSubmit={(event) => {
-            event.preventDefault();
-            if (!file || upload.isPending) return;
-            setUploadError("");
-            setReceipt(null);
-            if (file.size === 0 || file.size > 20 * 1024 * 1024) {
-              setUploadError("Choose a non-empty file of at most 20 MiB.");
-              return;
-            }
-            upload.mutate(file);
-          }}>
-            <label htmlFor="ws-upload">Choose a PDF, DOCX, TXT or CSV (max 20 MiB)</label>
-            <input key={pickerKey} id="ws-upload" type="file" accept=".pdf,.docx,.txt,.csv"
-              disabled={upload.isPending} onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
-            <button type="submit" className={styles.primary} disabled={!file || upload.isPending}>
+          <form
+            className={extra.upload}
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!file || upload.isPending) return;
+              setUploadError("");
+              setReceipt(null);
+              if (file.size === 0 || file.size > 20 * 1024 * 1024) {
+                setUploadError("Choose a non-empty file of at most 20 MiB.");
+                return;
+              }
+              upload.mutate(file);
+            }}
+          >
+            <div className={extra.drop} data-active={dragging}>
+              <label className="sr-only" htmlFor="ws-upload">
+                Choose a PDF, DOCX, TXT, CSV, XLSX, PNG or JPEG (max 20 MiB)
+              </label>
+              <Icon name={file ? "file" : "upload"} size={24} />
+              <div aria-live="polite">
+                {file ? (
+                  <strong className={extra.selected}>
+                    {file.name} · {fileSize(file.size)}
+                  </strong>
+                ) : (
+                  <strong>
+                    Drop a file here or <span>browse</span>
+                  </strong>
+                )}
+                <div className={extra.types}>
+                  {["PDF", "DOCX", "TXT", "CSV", "XLSX", "PNG", "JPEG"].map((t) => (
+                    <code key={t}>{t}</code>
+                  ))}{" "}
+                  Up to 20 MiB
+                </div>
+              </div>
+              <input
+                onDragEnter={() => setDragging(true)}
+                onDragLeave={() => setDragging(false)}
+                onDrop={() => setDragging(false)}
+                key={pickerKey}
+                id="ws-upload"
+                type="file"
+                accept=".pdf,.docx,.txt,.csv,.xlsx,.png,.jpeg,.jpg"
+                disabled={upload.isPending}
+                onChange={(event) => {
+                  setUploadError("");
+                  setFile(event.target.files?.[0] ?? null);
+                }}
+              />
+            </div>
+            <button
+              type="submit"
+              className={styles.primary}
+              disabled={!file || upload.isPending}
+            >
               {upload.isPending ? "Uploading…" : "Upload document"}
             </button>
           </form>
         )}
         {uploadError && <Notice error>{uploadError}</Notice>}
-        {receipt && <Notice>Uploaded {receipt.filename}. Job ID: {receipt.job_id}</Notice>}
+        {receipt && (
+          <Notice>
+            Uploaded {receipt.filename}. Job ID: <code>{receipt.job_id}</code>
+          </Notice>
+        )}
         {receipt && <JobProgress wid={wid} jid={receipt.job_id} />}
-        <Notice>Documents are processed in the background. Ready means text chunks and vectors were successfully indexed.</Notice>
+        <Notice>
+          Documents are processed in the background. Ready means text chunks and vectors
+          were successfully indexed.
+        </Notice>
         {permissions.isError && (
           <Notice error>
-            Document management permissions could not be verified. Actions are
-            disabled.
+            Document management permissions could not be verified. Actions are disabled.
           </Notice>
         )}
         {documents.isPending ? (
@@ -359,13 +420,44 @@ export function DocumentManager({ wid }: { wid: string }) {
             </button>
           </div>
         ) : page?.items.length ? (
-          <DocumentRows records={page.items} select={setSelected} />
+          <>
+            <div className="productActions">
+              <input
+                type="search"
+                aria-label="Filter documents"
+                placeholder="Filter this page by file or status"
+                className={styles.control}
+                value={filter}
+                onChange={(e) => filterBy(e.target.value)}
+              />
+              <select
+                aria-label="Sort documents"
+                onChange={(e) => order(e.target.value)}
+              >
+                <option value="updated_at">Latest updates</option>
+                <option value="filename">Name</option>
+                <option value="status">Status</option>
+              </select>
+            </div>
+            <DocumentRows
+              records={page.items
+                .filter((d) =>
+                  (d.filename + " " + d.status)
+                    .toLowerCase()
+                    .includes(filter.toLowerCase()),
+                )
+                .sort((a, b) =>
+                  sort === "filename"
+                    ? a.filename.localeCompare(b.filename)
+                    : sort === "status"
+                      ? a.status.localeCompare(b.status)
+                      : b.updated_at.localeCompare(a.updated_at),
+                )}
+              select={setSelected}
+            />
+          </>
         ) : (
-          <Empty
-            title={
-              page?.total ? "No documents on this page" : "No documents yet"
-            }
-          >
+          <Empty title={page?.total ? "No documents on this page" : "No documents yet"}>
             <p>
               {page?.total
                 ? "Return to the first page."

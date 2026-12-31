@@ -175,10 +175,7 @@ test("concurrent expired requests refresh once and retry with new bearer", async
   });
   await login(client);
   assert.deepEqual(
-    await Promise.all([
-      client.request("/workspaces"),
-      client.request("/workspaces"),
-    ]),
+    await Promise.all([client.request("/workspaces"), client.request("/workspaces")]),
     [{ items: [] }, { items: [] }],
   );
   assert.equal(count("/auth/refresh"), 1);
@@ -247,9 +244,7 @@ test("invalidation rejects stale protected data", async () => {
 });
 test("invalid token grant is not accepted", async () => {
   const { client } = harness((p) =>
-    p === "/auth/login"
-      ? { access_token: "", token_type: "bearer" }
-      : undefined,
+    p === "/auth/login" ? { access_token: "", token_type: "bearer" } : undefined,
   );
   await assert.rejects(login(client));
   assert.equal(client.getSnapshot().status, "unavailable");

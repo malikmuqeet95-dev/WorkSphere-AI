@@ -1,0 +1,113 @@
+{
+  "run": "run-20261227T195113Z-32df347b",
+  "model": "openai/gpt-oss-120b",
+  "results": {
+    "dense": {
+      "samples": 36,
+      "answerable_samples": 30,
+      "metrics": {
+        "1": {
+          "recall_at_k": 0.9,
+          "mrr_at_k": 1
+        },
+        "3": {
+          "recall_at_k": 1,
+          "mrr_at_k": 1
+        },
+        "5": {
+          "recall_at_k": 1,
+          "mrr_at_k": 1
+        }
+      },
+      "latency_ms": {
+        "p50_ms": 882.5000000069849,
+        "p95_ms": 2172.000000020489
+      }
+    },
+    "sparse": {
+      "samples": 36,
+      "answerable_samples": 30,
+      "metrics": {
+        "1": {
+          "recall_at_k": 0.8333333333333334,
+          "mrr_at_k": 0.9333333333333333
+        },
+        "3": {
+          "recall_at_k": 0.9333333333333333,
+          "mrr_at_k": 0.9333333333333333
+        },
+        "5": {
+          "recall_at_k": 0.9333333333333333,
+          "mrr_at_k": 0.9333333333333333
+        }
+      },
+      "latency_ms": {
+        "p50_ms": 789.0000000479631,
+        "p95_ms": 1375
+      }
+    },
+    "hybrid": {
+      "samples": 36,
+      "answerable_samples": 30,
+      "metrics": {
+        "1": {
+          "recall_at_k": 0.9,
+          "mrr_at_k": 1
+        },
+        "3": {
+          "recall_at_k": 1,
+          "mrr_at_k": 1
+        },
+        "5": {
+          "recall_at_k": 1,
+          "mrr_at_k": 1
+        }
+      },
+      "latency_ms": {
+        "p50_ms": 984.9999999860302,
+        "p95_ms": 1500
+      }
+    },
+    "hybrid_rerank": {
+      "samples": 36,
+      "answerable_samples": 30,
+      "metrics": {
+        "1": {
+          "recall_at_k": 0.9,
+          "mrr_at_k": 1
+        },
+        "3": {
+          "recall_at_k": 1,
+          "mrr_at_k": 1
+        },
+        "5": {
+          "recall_at_k": 1,
+          "mrr_at_k": 1
+        }
+      },
+      "latency_ms": {
+        "p50_ms": 1179.4999999692664,
+        "p95_ms": 1984.9999999860302
+      }
+    }
+  },
+  "answers": {
+    "completed": 18,
+    "proxy_pass_rate": 1,
+    "relevance_proxy": 1,
+    "support_proxy": 1,
+    "citation_precision": 1,
+    "citation_recall": 1,
+    "abstention_accuracy": 1,
+    "p50_ms": 2531.4999999827705,
+    "p95_ms": 3155.999999959022
+  },
+  "human": {
+    "relevance_0_or_1": 1,
+    "groundedness_0_or_1": 1,
+    "citations_0_or_1": 1
+  },
+  "planner": 1,
+  "release": 8,
+  "traceCount": 162
+}

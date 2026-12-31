@@ -20,16 +20,17 @@ from app.models.entities import (
     Message,
     MessageCitation,
 )
-from app.schemas.phase4 import Page
-from app.schemas.phase8 import CitationView, ConversationView, MessageView, UsageSummary
-from app.services import grounded, phase4
+from app.schemas.chat import CitationView, ConversationView, MessageView, UsageSummary
+from app.schemas.workspace import Page
+from app.services import grounded
+from app.services import workspace as workspace_service
 
 # Strictly longer than maximum provider wall-clock timeout (300s).
 LEASE = timedelta(minutes=10)
 
 
 def owned(db, actor, wid, cid, *, lock=False):
-    phase4.access(db, actor, wid, lock=lock)
+    workspace_service.access(db, actor, wid, lock=lock)
     query = select(Conversation).where(
         Conversation.id == cid,
         Conversation.workspace_id == wid,
@@ -39,23 +40,25 @@ def owned(db, actor, wid, cid, *, lock=False):
         query = query.with_for_update()
     conversation = db.scalar(query)
     if conversation is None:
-        raise phase4.NotFound("Conversation not found")
+        raise workspace_service.NotFound("Conversation not found")
     return conversation
 
 
 def create(db, actor, wid, data):
     with db.begin():
-        phase4.access(db, actor, wid, lock=True)
+        workspace_service.access(db, actor, wid, lock=True)
         row = Conversation(workspace_id=wid, user_id=actor, title=data.title)
         db.add(row)
         db.flush()
-        phase4.audit(db, actor, wid, "CONVERSATION_CREATED", "conversation", row.id)
+        workspace_service.audit(
+            db, actor, wid, "CONVERSATION_CREATED", "conversation", row.id
+        )
         return ConversationView.model_validate(row)
 
 
 def list_all(db, actor, wid, paging):
     with db.begin():
-        phase4.access(db, actor, wid)
+        workspace_service.access(db, actor, wid)
         query = select(Conversation).where(
             Conversation.workspace_id == wid, Conversation.user_id == actor
         )
@@ -65,7 +68,7 @@ def list_all(db, actor, wid, paging):
             .offset(paging.offset)
             .limit(paging.limit)
         ).all()
-        return phase4.result_page(rows, total, paging, ConversationView)
+        return workspace_service.result_page(rows, total, paging, ConversationView)
 
 
 def detail(db, actor, wid, cid):
@@ -79,7 +82,9 @@ def rename(db, actor, wid, cid, data):
         row.title = data.title
         row.updated_at = datetime.now(UTC)
         db.flush()
-        phase4.audit(db, actor, wid, "CONVERSATION_RENAMED", "conversation", cid)
+        workspace_service.audit(
+            db, actor, wid, "CONVERSATION_RENAMED", "conversation", cid
+        )
         return ConversationView.model_validate(row)
 
 
@@ -118,8 +123,10 @@ def delete(db, actor, wid, cid):
         row = owned(db, actor, wid, cid, lock=True)
         expire_stale(db, wid, cid)
         if active(db, wid, cid):
-            raise phase4.Conflict("Active generation")
-        phase4.audit(db, actor, wid, "CONVERSATION_DELETED", "conversation", cid)
+            raise workspace_service.Conflict("Active generation")
+        workspace_service.audit(
+            db, actor, wid, "CONVERSATION_DELETED", "conversation", cid
+        )
         db.delete(row)
 
 
@@ -143,10 +150,23 @@ def messages(db, actor, wid, cid, paging):
         ).all()
         ids = [m.id for m in rows]
         grouped = citation_views(db, wid, ids)
+        knowledge = set(
+            db.scalars(
+                select(AuditLog.resource_id).where(
+                    AuditLog.workspace_id == wid,
+                    AuditLog.action == "RAG_TURN_RESERVED",
+                    AuditLog.resource_type == "message",
+                    AuditLog.resource_id.in_(ids),
+                )
+            )
+        )
         return Page[MessageView](
             items=[
                 MessageView.model_validate(m).model_copy(
-                    update={"citations": grouped.get(m.id, [])}
+                    update={
+                        "citations": grouped.get(m.id, []),
+                        "knowledge": m.id in knowledge,
+                    }
                 )
                 for m in rows
             ],
@@ -227,6 +247,9 @@ class Turn:
     mode: str = "general"
     question: str = ""
     replay_citations: tuple[CitationView, ...] = ()
+    document_ids: tuple[UUID, ...] = ()
+    advanced: bool = False
+    previous: str = ""
 
 
 def history_prompt(db, wid, cid, content):
@@ -293,6 +316,14 @@ def reserve(db, actor, wid, cid, data, enabled):
                 )
             ).all()
         }
+        ids = tuple(dict.fromkeys(data.document_ids))
+        options = (
+            {"documents": [str(x) for x in ids], "advanced": data.advanced}
+            if ids or data.advanced
+            else {}
+        )
+        if options and data.mode != "knowledge":
+            raise workspace_service.Conflict()
         if existing:
             user, assistant = existing.get("USER"), existing.get("ASSISTANT")
             if (
@@ -302,7 +333,19 @@ def reserve(db, actor, wid, cid, data, enabled):
                 or assistant.status != "COMPLETED"
                 or is_knowledge(db, wid, assistant.id) != (data.mode == "knowledge")
             ):
-                raise phase4.Conflict("Request already active, failed or conflicts")
+                raise workspace_service.Conflict(
+                    "Request already active, failed or conflicts"
+                )
+            if data.mode == "knowledge":
+                prior = db.scalar(
+                    select(AuditLog.metadata_).where(
+                        AuditLog.workspace_id == wid,
+                        AuditLog.action == "RAG_TURN_RESERVED",
+                        AuditLog.resource_id == assistant.id,
+                    )
+                )
+                if (prior or {}) != options:
+                    raise workspace_service.Conflict()
             saved = citation_views(db, wid, [assistant.id]).get(assistant.id, [])
             return Turn(
                 wid,
@@ -318,12 +361,28 @@ def reserve(db, actor, wid, cid, data, enabled):
         if not enabled:
             return None
         if active(db, wid, cid):
-            raise phase4.Conflict("Active generation")
+            raise workspace_service.Conflict("Active generation")
         request = (
             history_prompt(db, wid, cid, data.content)
             if data.mode == "general"
             else None
         )
+        previous = ""
+        if data.advanced:
+            previous = (
+                db.scalar(
+                    select(Message.content)
+                    .where(
+                        Message.workspace_id == wid,
+                        Message.conversation_id == cid,
+                        Message.role == "USER",
+                        Message.status == "COMPLETED",
+                    )
+                    .order_by(Message.created_at.desc())
+                    .limit(1)
+                )
+                or ""
+            )
         user = Message(
             workspace_id=wid,
             conversation_id=cid,
@@ -344,7 +403,15 @@ def reserve(db, actor, wid, cid, data, enabled):
         conversation.updated_at = datetime.now(UTC)
         db.flush()
         if data.mode == "knowledge":
-            phase4.audit(db, actor, wid, "RAG_TURN_RESERVED", "message", assistant.id)
+            workspace_service.audit(
+                db,
+                actor,
+                wid,
+                "RAG_TURN_RESERVED",
+                "message",
+                assistant.id,
+                metadata=options,
+            )
         return Turn(
             wid,
             cid,
@@ -353,6 +420,9 @@ def reserve(db, actor, wid, cid, data, enabled):
             request,
             mode=data.mode,
             question=data.content,
+            document_ids=ids,
+            advanced=data.advanced,
+            previous=previous,
         )
 
 
@@ -375,7 +445,11 @@ def finalize(
         # If access was revoked mid-stream, record only a failed result.
         try:
             owned(db, turn.actor, turn.wid, turn.cid, lock=True)
-        except (phase4.NotFound, phase4.Unauthorized, phase4.Forbidden):
+        except (
+            workspace_service.NotFound,
+            workspace_service.Unauthorized,
+            workspace_service.Forbidden,
+        ):
             success = False
             # No user access required to clean up its own server-reserved row.
             conv = db.scalar(
@@ -442,7 +516,7 @@ def finalize(
 
 def summary(db: Session, actor, wid):
     with db.begin():
-        phase4.access(db, actor, wid, admin=True)
+        workspace_service.access(db, actor, wid, admin=True)
         row = db.execute(
             select(
                 func.count(LLMUsageEvent.id),

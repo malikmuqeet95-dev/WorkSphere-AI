@@ -1,4 +1,6 @@
 "use client";
+import { PageHeader, Card } from "@/components/ui/ws-ui";
+
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Loading, Notice, styles } from "../../../../../../components/ui/ws-ui";
@@ -11,7 +13,7 @@ export default function ChatPage() {
   const workspace = useWorkspace(workspaceId);
   return (
     <>
-      <div className={styles.pageHeader}>
+      <PageHeader>
         <div>
           <Link
             className={styles.textLink}
@@ -21,19 +23,16 @@ export default function ChatPage() {
           </Link>
           <h1>Knowledge chat</h1>
         </div>
-      </div>
+      </PageHeader>
       {workspace.isPending ? (
         <Loading label="Checking workspace access…" />
       ) : workspace.isError ? (
-        <section className={styles.panel}>
+        <Card>
           <Notice error>{errorMessage(workspace.error)}</Notice>
-          <button
-            className={styles.secondary}
-            onClick={() => void workspace.refetch()}
-          >
+          <button className={styles.secondary} onClick={() => void workspace.refetch()}>
             Try again
           </button>
-        </section>
+        </Card>
       ) : (
         <ChatWorkspace key={workspaceId} wid={workspaceId} />
       )}

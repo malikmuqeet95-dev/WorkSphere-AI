@@ -1,26 +1,279 @@
 @import "tailwindcss";
-
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --canvas: #f7f8fa;
+  --surface: #fff;
+  --subtle: #f1f3f7;
+  --line: #e5e7eb;
+  --hover: #cbd5e1;
+  --ink: #0f172a;
+  --secondary: #475569;
+  --muted: #94a3b8;
+  --accent: #4f46e5;
+  --deep: #4338ca;
+  --soft: #eef2ff;
+  --shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --lift: 0 8px 24px #0f172a0a, var(--shadow);
+  --bar: 60px;
+  --gutter: clamp(16px, 3vw, 44px);
 }
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--inter);
+  --font-mono: var(--jetbrains);
 }
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+body {
+  background: var(--canvas);
+  color: var(--ink);
+  font:
+    14px/1.55 var(--inter),
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+@layer base {
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.025em;
+    font-weight: 650;
+    line-height: 1.25;
+  }
+}
+strong,
+b {
+  font-weight: 600;
+}
+small {
+  font-size: 12px;
+}
+code,
+time {
+  font:
+    0.88em var(--jetbrains),
+    monospace;
+}
+button:enabled,
+select:enabled {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: not-allowed;
+}
+a,
+button,
+input,
+select,
+textarea {
+  transition:
+    background-color 150ms,
+    color 150ms,
+    border-color 150ms,
+    box-shadow 150ms,
+    transform 150ms;
+}
+:focus-visible {
+  outline: 2px solid #6366f1;
+  outline-offset: 3px;
+}
+svg {
+  flex: none;
+}
+::selection {
+  background: #c7d2fe;
+  color: #1e1b4b;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::after,
+  *::before {
+    animation: none !important;
+    transition: none !important;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+.productStack {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.productGrid,
+.metrics {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(370px, 100%), 1fr));
+}
+.metrics {
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 10px;
+}
+.metrics section {
+  padding: 16px;
+}
+.metrics h2 {
+  font-size: 26px !important;
+  margin: 6px 0 0 !important;
+}
+.productStack small,
+.productRow small {
+  color: var(--secondary);
+}
+.productRow,
+.toolbar,
+.productActions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.productActions {
+  flex-wrap: wrap;
+}
+.productActions select {
+  width: auto;
+  max-width: 100%;
+}
+.productRow {
+  justify-content: space-between;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+a.productRow:hover {
+  color: var(--accent);
+}
+.toolbar {
+  margin-left: auto;
+  min-width: 0;
+}
+.toolbar select {
+  max-width: 190px;
+  min-width: 0;
+}
+.toolbar button,
+header .theme {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 7px;
+  border-radius: 7px;
+}
+.toolbar button:hover,
+header .theme:hover {
+  background: var(--soft);
+}
+.productDialog {
+  margin: auto;
+  padding: 22px;
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  width: min(560px, 94vw);
+  max-height: 85dvh;
+  overflow: auto;
+}
+.productDialog::backdrop {
+  background: #02061788;
+}
+.productDialog h3 {
+  margin: 18px 0 8px;
+}
+.productDialog h2 {
+  font-size: 18px;
+}
+.productStack table {
+  width: 100%;
+  text-align: left;
+  font-size: 13px;
+}
+.productStack :is(td, th) {
+  padding: 10px;
+  border-bottom: 1px solid var(--line);
+}
+summary {
+  cursor: pointer;
+}
+[data-dark="true"] {
+  color-scheme: dark;
+  --canvas: #101321;
+  --surface: #191e30;
+  --subtle: #222a40;
+  --ink: #f1f5ff;
+  --secondary: #bbc6df;
+  --line: #323a51;
+  --hover: #475569;
+  --accent: #a5b4fc;
+  --deep: #c7d2fe;
+  --soft: #2d3355;
+  color: var(--ink);
+  background: var(--canvas);
+  min-height: 100dvh;
+}
+[data-dark="true"]
+  :is(
+    header,
+    aside,
+    dialog,
+    select,
+    input,
+    textarea,
+    option,
+    summary,
+    button:not(:disabled):not([class*="primary"]),
+    a[class*="secondary"]
+  ) {
+  background: var(--surface);
+  color: var(--ink);
+}
+[data-dark="true"] [class*="primary"] {
+  background: #4f46e5;
+  color: white;
+}
+[data-dark="true"] :is([class*="message"][data-role], [class*="drop"]) {
+  background: var(--subtle);
+}
+[data-dark="true"] :is([class*="preview"], [class*="confirm"]) p {
+  color: #334155;
+}
+@media (max-width: 680px) {
+  .toolbar select {
+    width: 90px;
+  }
+  .toolbar {
+    gap: 1px;
+  }
+  .toolbar select:has(option:only-child) {
+    display: none;
+  }
+}
+
+.productGrid > * {
+  min-width: 0;
+}
+.productStack input[type="file"] {
+  max-width: 100%;
+}
+.productStack label {
+  min-width: 0;
+}
+.productStack > .productActions {
+  gap: 12px;
+}
+.productActions input[type="file"]::file-selector-button {
+  background: var(--soft);
+  color: var(--deep);
+  padding: 6px;
+  border-radius: 6px;
+}
+@media (max-width: 600px) {
+  header:has(.toolbar) > a:first-of-type {
+    display: none;
+  }
+  header:has(.toolbar) {
+    font-size: 0;
+  }
+  header:has(.toolbar) :is(a, span, .toolbar, .theme) {
+    font-size: 12px;
+  }
+  .toolbar select {
+    max-width: 72px;
+  }
+  .toolbar button {
+    padding: 4px;
+  }
 }

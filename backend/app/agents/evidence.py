@@ -1,12 +1,13 @@
 """Read-only, scoped evidence snapshots and mandatory freshness checks."""
 
 from app.agents.contracts import AgentError, InferenceMeta, SourceRef
-from app.services import grounded, phase4
+from app.services import grounded
+from app.services import workspace as workspace_service
 
 
 def recheck(factory, scope, passages):
     with factory() as db, db.begin():
-        phase4.access(db, scope.actor_id, scope.workspace_id, lock=True)
+        workspace_service.access(db, scope.actor_id, scope.workspace_id, lock=True)
         if not grounded.still_current(db, scope.workspace_id, passages):
             raise AgentError("AGENT_STALE_EVIDENCE")
 

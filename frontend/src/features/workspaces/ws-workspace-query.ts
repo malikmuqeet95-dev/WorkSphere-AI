@@ -2,7 +2,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "../auth/ws-auth-provider";
 import { queryKeys } from "../../lib/ws-query-core";
-import { ApiError } from "../../lib/ws-session";
+
 import { getWorkspace } from "./ws-workspaces";
 
 export function useWorkspace(wid: string) {
@@ -15,23 +15,17 @@ export function useWorkspace(wid: string) {
   });
 }
 
-/** Phase 5 members endpoint is administrator-only. Discard membership data. */
 export function useWorkspaceAdmin(wid: string, enabled: boolean) {
   const { client, state } = useAuth();
   return useQuery({
     queryKey: queryKeys.admin(state.user?.id ?? "", wid),
-    queryFn: async ({ signal }) => {
-      try {
-        await client.request<unknown>(
-          `/workspaces/${encodeURIComponent(wid)}/members?limit=1&offset=0`,
-          { signal },
-        );
-        return true;
-      } catch (error) {
-        if (error instanceof ApiError && error.status === 403) return false;
-        throw error;
-      }
-    },
     enabled: enabled && !!state.user && !!wid,
+    queryFn: async ({ signal }) => {
+      const result = await client.request<{
+        spaces: { role: string; legacy_limits: boolean }[];
+      }>("/overview?wid=" + encodeURIComponent(wid), { signal });
+      const s = result.spaces[0];
+      return s?.role === "ADMIN" || (s?.role === "EDITOR" && !s.legacy_limits);
+    },
   });
 }

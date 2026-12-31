@@ -12,7 +12,7 @@ from app.core.auth_rate_limit import consume, counter_key, get_rate_redis
 from app.ingestion.embeddings import ModelUnavailable
 from app.ingestion.vectors import IndexUnavailable
 from app.retrieval.common import QueryTooLong, SearchScopeTooLarge
-from app.schemas.phase9 import SearchRequest, SearchResponse
+from app.schemas.rag import SearchRequest, SearchResponse
 from app.services.retrieval import search
 
 router = APIRouter(

@@ -18,8 +18,9 @@ from app.retrieval.context import (
     validate_grounded,
 )
 from app.retrieval.rerank import rerank
-from app.schemas.phase9 import SearchRequest
-from app.services import grounded, phase4, retrieval
+from app.schemas.rag import SearchRequest
+from app.services import grounded, retrieval
+from app.services import workspace as workspace_service
 
 
 class ScopeInvalid(Exception):
@@ -38,7 +39,9 @@ class SyntheticScope:
 
     def verify(self, passages=()):
         with self.factory() as db, db.begin():
-            ws = phase4.access(db, self.actor, self.wid, admin=True, lock=True)
+            ws = workspace_service.access(
+                db, self.actor, self.wid, admin=True, lock=True
+            )
             if not ws.name.startswith("Phase 11 Eval "):
                 raise ScopeInvalid("Not a dedicated evaluation workspace")
             documents = db.scalars(
@@ -149,7 +152,7 @@ class SyntheticScope:
     def persisted_usage(self, prices):
         self.verify()
         with self.factory() as db, db.begin():
-            phase4.access(db, self.actor, self.wid, admin=True, lock=True)
+            workspace_service.access(db, self.actor, self.wid, admin=True, lock=True)
             rows = db.scalars(
                 select(LLMUsageEvent)
                 .where(LLMUsageEvent.workspace_id == self.wid)

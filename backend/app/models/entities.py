@@ -76,7 +76,7 @@ class WorkspaceMember(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
         UniqueConstraint(
             "workspace_id", "user_id", name="uq_workspace_members_workspace_user"
         ),
-        state_check("role", "ADMIN", "MEMBER"),
+        state_check("role", "ADMIN", "EDITOR", "VIEWER"),
     )
 
     workspace_id: Mapped[UUID] = mapped_column(
@@ -85,8 +85,9 @@ class WorkspaceMember(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     user_id: Mapped[UUID] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT"), index=True
     )
+    legacy_limits: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     role: Mapped[str] = mapped_column(
-        String(20), default="MEMBER", server_default="MEMBER"
+        String(20), default="VIEWER", server_default="VIEWER"
     )
     workspace: Mapped[Workspace] = relationship()
     user: Mapped[User] = relationship()
@@ -126,7 +127,22 @@ class RefreshToken(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
 
 class Document(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "documents"
+    series_id: Mapped[UUID] = mapped_column(
+        Uuid, default=uuid4, server_default=text("gen_random_uuid()")
+    )
+    version: Mapped[int] = mapped_column(Integer, server_default="1")
+    is_current: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
     __table_args__ = (
+        UniqueConstraint(
+            "workspace_id", "series_id", "version", name="uq_document_revision"
+        ),
+        Index(
+            "uq_current_document",
+            "workspace_id",
+            "series_id",
+            unique=True,
+            postgresql_where=text("is_current"),
+        ),
         UniqueConstraint(
             "workspace_id", "sha256", name="uq_documents_workspace_sha256"
         ),
@@ -514,3 +530,73 @@ class AuditLog(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     )
     workspace: Mapped[Workspace | None] = relationship()
     actor: Mapped[User | None] = relationship()
+
+
+class Invitation(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
+    __tablename__ = "invitations"
+    __table_args__ = (state_check("role", "ADMIN", "EDITOR", "VIEWER"),)
+    workspace_id: Mapped[UUID] = mapped_column(ForeignKey("workspaces.id"), index=True)
+    invited_by: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    email: Mapped[str] = mapped_column(String(320))
+    role: Mapped[str] = mapped_column(String(20))
+    digest: Mapped[str] = mapped_column(CHAR(64), unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Feedback(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    __tablename__ = "feedback"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["workspace_id", "message_id"],
+            ["messages.workspace_id", "messages.id"],
+            ondelete="CASCADE",
+            name="fk_feedback_message",
+        ),
+        UniqueConstraint("user_id", "message_id", name="uq_feedback_rating"),
+        state_check("rating", "UP", "DOWN"),
+        state_check("review", "NEW", "CANDIDATE", "DISMISSED"),
+    )
+    workspace_id: Mapped[UUID] = mapped_column(Uuid)
+    message_id: Mapped[UUID] = mapped_column(Uuid)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    rating: Mapped[str] = mapped_column(String(4))
+    category: Mapped[str | None] = mapped_column(String(60))
+    correction: Mapped[str | None] = mapped_column(Text)
+    review: Mapped[str] = mapped_column(String(16), server_default="NEW")
+
+
+class Connector(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    __tablename__ = "connectors"
+    __table_args__ = (
+        UniqueConstraint(
+            "workspace_id", "provider", "remote_id", name="uq_connector_source"
+        ),
+    )
+    workspace_id: Mapped[UUID] = mapped_column(ForeignKey("workspaces.id"))
+    owner_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    provider: Mapped[str] = mapped_column(String(12))
+    remote_id: Mapped[str] = mapped_column(String(160))
+    sealed: Mapped[str] = mapped_column(Text)
+    revision: Mapped[str | None] = mapped_column(String(200))
+    document_id: Mapped[UUID | None] = mapped_column(Uuid)
+    status: Mapped[str] = mapped_column(String(40))
+    scheduled: Mapped[bool] = mapped_column(Boolean)
+    next_run: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    lease: Mapped[UUID | None] = mapped_column(Uuid)
+    failures: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class Automation(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    __tablename__ = "automations"
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "kind", "key", name="uq_automation_key"),
+        Index("ix_automation_due", "kind", "status", "due"),
+    )
+    workspace_id: Mapped[UUID] = mapped_column(ForeignKey("workspaces.id"))
+    owner_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    kind: Mapped[str] = mapped_column(String(20))
+    key: Mapped[str] = mapped_column(String(180))
+    status: Mapped[str] = mapped_column(String(24))
+    data: Mapped[dict] = mapped_column(JSONB)
+    due: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

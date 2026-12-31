@@ -112,7 +112,7 @@ def probe():
     from app.llm.config import get_llm_settings
     from app.retrieval.context import build_context
     from app.retrieval.rerank import Reranked
-    from app.schemas.phase9 import Passage
+    from app.schemas.rag import Passage
 
     approved = input("Allow one configured-provider call with synthetic text only (yes/no): ")
     if approved.strip().lower() != "yes":

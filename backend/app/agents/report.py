@@ -142,6 +142,7 @@ def validate_report(title, result, grounding):
                     source_labels=section.source_labels,
                 ),
                 grounding,
+                section=True,
             )
             if not bound:
                 raise ValueError

@@ -1,69 +1,101 @@
-﻿const modules = [
-  {
-    title: "Knowledge Management",
-    description: "Upload, organize and retrieve organizational documents.",
-  },
-  {
-    title: "Intelligent AI Assistant",
-    description: "Ask questions and receive grounded answers with citations.",
-  },
-  {
-    title: "Workflow Automation",
-    description: "Execute controlled business workflows with human approval.",
-  },
-  {
-    title: "AI Observability",
-    description: "Monitor AI quality, performance and resource usage.",
-  },
-];
+import Link from "next/link";
+import { Brand, Icon, styles } from "@/components/ui/ws-ui";
+import { ProductPreview } from "@/components/ui/product-preview";
+
+const modules = [
+  [
+    "file",
+    "Knowledge Management",
+    "Keep team files in one workspace and track which ones are ready to search.",
+  ],
+  [
+    "spark",
+    "Grounded AI Assistant",
+    "Ask a question and follow each citation back to the original passage.",
+  ],
+  [
+    "flow",
+    "Workflow Automation",
+    "Draft reports and route internal requests to a person for approval.",
+  ],
+  [
+    "pulse",
+    "AI Observability",
+    "Review tool calls, decisions and the audit trail for each run.",
+  ],
+] as const;
 
 export default function Home() {
   return (
-    <main className="min-h-screen bg-slate-950 text-white">
-      <header className="border-b border-slate-800">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-5">
-          <span className="text-xl font-bold">WorkSphere AI</span>
-          <span className="rounded-full border border-slate-700 px-3 py-1 text-xs text-slate-300">
-            Development Preview
-          </span>
-        </div>
+    <main className={styles.dark}>
+      <header className="border-b border-white/10">
+        <nav className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-5 sm:px-10">
+          <Brand />
+          <div className="hidden gap-8 text-sm text-slate-300 md:flex">
+            <a href="#preview">Product preview</a>
+            <a href="#features">Features</a>
+          </div>
+          <div className="flex items-center gap-3 sm:gap-6">
+            <Link href="/login">Sign in</Link>
+            <Link className={styles.primary} href="/register">
+              Get started
+            </Link>
+          </div>
+        </nav>
       </header>
-
-      <section className="mx-auto max-w-6xl px-6 py-24">
-        <p className="mb-4 text-sm font-semibold tracking-widest text-cyan-400">
-          ENTERPRISE INTELLIGENCE PLATFORM
-        </p>
-
-        <h1 className="max-w-4xl text-5xl font-bold tracking-tight md:text-7xl">
-          Your knowledge.
-          <br />
-          <span className="text-cyan-400">Intelligently connected.</span>
-        </h1>
-
-        <p className="mt-6 max-w-2xl text-lg text-slate-400">
-          A unified platform for organizational knowledge, grounded AI assistance and
-          controlled workflow automation.
-        </p>
-
-        <div className="mt-12 grid gap-5 sm:grid-cols-2">
-          {modules.map((module) => (
+      <div className="mx-auto max-w-7xl px-5 sm:px-10">
+        <section className="grid items-center gap-12 py-16 lg:grid-cols-[1.1fr_1fr] lg:py-28">
+          <div>
+            <div className="mb-6 flex items-center gap-3 font-mono text-xs tracking-widest text-indigo-300 uppercase">
+              <span className="h-px w-8 bg-indigo-400" />
+              Enterprise knowledge
+            </div>
+            <h1 className="text-[clamp(2.6rem,5.1vw,4.65rem)] leading-[1.06]">
+              Your team’s files.
+              <br />
+              Answers you
+              <br />{" "}
+              <span className="bg-linear-to-r from-indigo-300 to-violet-400 bg-clip-text text-transparent">
+                can verify.
+              </span>
+            </h1>
+            <p className="mt-6 max-w-md text-lg leading-relaxed text-slate-300">
+              Search shared documents, check the sources behind each answer, and send
+              requests for human approval.
+            </p>
+            <div className="mt-8 flex gap-3">
+              <Link className={styles.primary} href="/register">
+                Get started <Icon name="arrow" />
+              </Link>
+              <Link className={styles.secondary} href="/login">
+                Sign in
+              </Link>
+            </div>
+          </div>
+          <ProductPreview />
+        </section>
+        <section
+          id="features"
+          aria-label="Features"
+          className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
+        >
+          {modules.map(([icon, title, copy]) => (
             <article
-              key={module.title}
-              className="rounded-xl border border-slate-800 bg-slate-900 p-6"
+              key={title}
+              className="rounded-xl border border-white/10 bg-white/[.035] p-6"
             >
-              <h2 className="text-xl font-semibold">{module.title}</h2>
-              <p className="mt-3 text-sm leading-relaxed text-slate-400">
-                {module.description}
-              </p>
-              <p className="mt-5 text-xs text-cyan-400">Planned module</p>
+              <span className="mb-6 inline-flex rounded-lg border border-indigo-400/20 bg-indigo-400/10 p-2.5 text-indigo-300">
+                <Icon name={icon} size={21} />
+              </span>
+              <h2 className="text-base">{title}</h2>
+              <p className="mt-2 text-sm leading-6 text-slate-400">{copy}</p>
             </article>
           ))}
-        </div>
-
-        <footer className="mt-12 border-t border-slate-800 pt-6 text-sm text-slate-500">
-          WorkSphere AI | Phase 3 - Development Foundation
+        </section>
+        <footer className="mt-16 flex justify-between border-t border-white/10 py-7 text-sm text-slate-400">
+          WorkSphere AI<Link href="/status">System status ↗</Link>
         </footer>
-      </section>
+      </div>
     </main>
   );
 }

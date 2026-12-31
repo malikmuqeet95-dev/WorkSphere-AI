@@ -23,6 +23,16 @@ celery_app.conf.update(
     task_soft_time_limit=840,
     task_time_limit=900,
     beat_schedule={
+        "automation": {
+            "task": "worksphere.automation",
+            "schedule": 30.0,
+            "options": {"queue": QUEUE, "expires": 25},
+        },
+        "connectors": {
+            "task": "worksphere.connectors",
+            "schedule": 30.0,
+            "options": {"queue": QUEUE, "expires": 25},
+        },
         "phase7-recover": {
             "task": "worksphere.phase7.reconcile",
             "schedule": 30.0,

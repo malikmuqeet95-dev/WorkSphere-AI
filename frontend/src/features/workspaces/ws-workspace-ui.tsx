@@ -2,13 +2,7 @@
 
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import {
-  Empty,
-  formatDate,
-  Loading,
-  Notice,
-  styles,
-} from "../../components/ui/ws-ui";
+import { Empty, formatDate, Loading, Notice, styles } from "../../components/ui/ws-ui";
 import { useAuth } from "../auth/ws-auth-provider";
 import { errorMessage, type Workspace } from "../../lib/ws-session";
 import { listWorkspaces } from "./ws-workspaces";
@@ -35,10 +29,7 @@ export function WorkspaceRows({ items }: { items: Workspace[] }) {
     <ul className={styles.workspaceList}>
       {items.map((workspace) => (
         <li key={workspace.id}>
-          <Link
-            className={styles.workspaceRow}
-            href={`/workspaces/${workspace.id}`}
-          >
+          <Link className={styles.workspaceRow} href={`/workspaces/${workspace.id}`}>
             <span className={styles.workspaceIcon} aria-hidden="true">
               {workspace.name.charAt(0).toUpperCase()}
             </span>

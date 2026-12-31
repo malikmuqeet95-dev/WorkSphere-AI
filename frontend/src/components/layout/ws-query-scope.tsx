@@ -18,8 +18,7 @@ export function WorkspaceQueryScope({
     () =>
       client.subscribe(() => {
         const state = client.getSnapshot();
-        if (state.status !== "authenticated" || state.user.id !== userId)
-          cache.clear();
+        if (state.status !== "authenticated" || state.user.id !== userId) cache.clear();
       }),
     [cache, client, userId],
   );

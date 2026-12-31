@@ -22,8 +22,7 @@ from app.llm.errors import LLMError
 from app.llm.streaming import Delta, Finished, stream_answer
 from app.llm.structured import generate_structured
 from app.llm.types import Usage
-from app.schemas.phase4 import Page, Pagination
-from app.schemas.phase8 import (
+from app.schemas.chat import (
     ConversationCreate,
     ConversationRename,
     ConversationView,
@@ -31,6 +30,7 @@ from app.schemas.phase8 import (
     SendMessage,
     UsageSummary,
 )
+from app.schemas.workspace import Page, Pagination
 from app.services import chat, grounded
 
 logger = logging.getLogger(__name__)

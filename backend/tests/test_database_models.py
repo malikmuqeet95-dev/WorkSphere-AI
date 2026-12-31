@@ -14,13 +14,21 @@ from app.models.registry import ALL_MODELS
 COMMON = "id created_at"
 TIMESTAMPS = COMMON + " updated_at"
 EXPECTED = {
+    "automations": TIMESTAMPS + " workspace_id owner_id kind key status data due",
+    "connectors": TIMESTAMPS
+    + " workspace_id owner_id provider remote_id sealed revision "
+    "document_id status scheduled next_run lease failures",
+    "feedback": TIMESTAMPS
+    + " workspace_id message_id user_id rating category correction review",
     "users": TIMESTAMPS + " email password_hash full_name is_active",
     "workspaces": TIMESTAMPS + " name description created_by",
-    "workspace_members": COMMON + " workspace_id user_id role",
+    "workspace_members": COMMON + " workspace_id user_id role legacy_limits",
+    "invitations": COMMON
+    + " workspace_id invited_by email role digest expires_at closed_at",
     "refresh_tokens": COMMON
     + " user_id token_hash family_id rotated_from_id expires_at revoked_at",
     "documents": TIMESTAMPS + " workspace_id uploaded_by filename mime_type size_bytes "
-    "storage_key sha256 status index_generation",
+    "storage_key sha256 status index_generation series_id version is_current",
     "document_chunks": COMMON
     + " workspace_id document_id chunk_index content token_count "
     "source_locator metadata index_generation embedding_version",
@@ -50,11 +58,11 @@ EXPECTED = {
 
 
 def test_exact_model_registry():
-    assert len(ALL_MODELS) == 15
+    assert len(ALL_MODELS) == 19
     assert set(Base.metadata.tables) == set(EXPECTED)
     assert {model.__tablename__ for model in ALL_MODELS} == set(EXPECTED)
     configure_mappers()
-    assert len(Base.registry.mappers) == 15
+    assert len(Base.registry.mappers) == 19
 
 
 @pytest.mark.parametrize("table_name", EXPECTED)

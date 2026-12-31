@@ -16,6 +16,16 @@ x-app-env: &app-env
   AUTH_ALLOWED_ORIGINS: ${PUBLIC_ORIGIN:?required}
   AUTH_COOKIE_SECURE: "true"
   AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?required}
+  WS_CHUNKING: ${WS_CHUNKING:-source-offsets-v1}
+  WS_CHUNK_TARGET: ${WS_CHUNK_TARGET:-384}
+  WS_CHUNK_OVERLAP: ${WS_CHUNK_OVERLAP:-48}
+  WS_CONNECTOR_KEY: ${WS_CONNECTOR_KEY:-}
+  WS_MCP_ENDPOINTS: ${WS_MCP_ENDPOINTS:-}
+  WS_AUTOMATION_TRACING: ${WS_AUTOMATION_TRACING:-0}
+  LANGFUSE_BASE_URL: ${LANGFUSE_BASE_URL:-}
+  LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+  LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+  WS_MODEL_PRICES: ${WS_MODEL_PRICES:-}
   REDIS_URL: redis://:${REDIS_PASSWORD:?required}@redis:6379/0
   S3_ENDPOINT_URL: http://seaweedfs:8333
   S3_BUCKET: worksphere-documents
@@ -134,6 +144,8 @@ services:
     restart: "no"
     command: ["python", "-m", "deployment.bootstrap"]
   frontend:
+    environment:
+      BACKEND_API_URL: http://api:8000
     image: worksphere-frontend:${RELEASE_TAG:?required}
     build:
       context: ./frontend

@@ -83,10 +83,7 @@ test("authenticated cache is not shared across client instances", () => {
     b = createWorkspaceQueryClient();
   try {
     a.setQueryData(queryKeys.workspaceList(uid, 0, 20), page(["a"]));
-    assert.equal(
-      b.getQueryData(queryKeys.workspaceList(uid, 0, 20)),
-      undefined,
-    );
+    assert.equal(b.getQueryData(queryKeys.workspaceList(uid, 0, 20)), undefined);
     a.clear();
     assert.equal(a.getQueryCache().getAll().length, 0);
   } finally {
@@ -262,17 +259,13 @@ test("history parses valid paginated fixture and rejects wrong owner", () => {
 });
 test("history rejects malformed pagination and missing fields", () => {
   assert.throws(() => parseConversations({ items: [conversation] }, ws, uid));
-  assert.throws(() =>
-    parseMessages(page([{ ...message, content: null }]), ws, "conv"),
-  );
+  assert.throws(() => parseMessages(page([{ ...message, content: null }]), ws, "conv"));
   assert.throws(() => parseMessages({ ...page([]), offset: -1 }, ws, "conv"));
 });
 test("message scope and role are validated", () => {
   assert.deepEqual(parseMessages(page([message]), ws, "conv"), page([message]));
   assert.throws(() => parseMessages(page([message]), ws, "other"));
-  assert.throws(() =>
-    parseMessages(page([{ ...message, role: "ADMIN" }]), ws, "conv"),
-  );
+  assert.throws(() => parseMessages(page([{ ...message, role: "ADMIN" }]), ws, "conv"));
 });
 test("only valid citations are displayed", () => {
   assert.deepEqual(validCitations(message), [

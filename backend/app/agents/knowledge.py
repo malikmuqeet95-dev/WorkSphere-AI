@@ -17,12 +17,14 @@ from app.retrieval.context import (
     ABSTAIN,
     MAX_SOURCES,
     build_context,
+    evidence_prefix,
     labels,
     validate_grounded,
 )
 from app.retrieval.rerank import MAX_PASSAGE_CHARS, Reranked
-from app.schemas.phase9 import Passage, SearchRequest
-from app.services import phase4, retrieval
+from app.schemas.rag import Passage, SearchRequest
+from app.services import retrieval
+from app.services import workspace as workspace_service
 
 
 def search_knowledge(factory, scope, args):
@@ -54,16 +56,17 @@ def search_knowledge(factory, scope, args):
 def document_snapshot(factory, scope, document_id):
     """First bounded current chunks; never claim that a partial sample is complete."""
     with factory() as db, db.begin():
-        phase4.access(db, scope.actor_id, scope.workspace_id, lock=True)
+        workspace_service.access(db, scope.actor_id, scope.workspace_id, lock=True)
         doc = db.scalar(
             select(Document).where(
                 Document.workspace_id == scope.workspace_id,
                 Document.id == document_id,
+                Document.is_current.is_(True),
                 Document.status == "READY",
             )
         )
         if doc is None:
-            raise phase4.NotFound("Ready document not found")
+            raise workspace_service.NotFound("Ready document not found")
         filters = (
             DocumentChunk.workspace_id == scope.workspace_id,
             DocumentChunk.document_id == doc.id,
@@ -131,7 +134,11 @@ def summarize_document(factory, scope, args, provider_settings):
         complete_document=(
             total > 0
             and count == total
-            and all(len(p.text) <= MAX_PASSAGE_CHARS for p in grounding.sources)
+            and all(
+                len(p.text) <= MAX_PASSAGE_CHARS
+                and evidence_prefix(p.text) == p.text.strip()
+                for p in grounding.sources
+            )
         ),
         usage=meta,
     )

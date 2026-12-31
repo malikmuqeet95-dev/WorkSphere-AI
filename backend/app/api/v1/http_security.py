@@ -26,7 +26,8 @@ from app.core.http_auth_config import HttpAuthSettings, get_http_auth_settings
 from app.core.tokens import InvalidToken, decode_access
 from app.db import session as database
 from app.security.resource_limits import enforce_resource
-from app.services import accounts, phase4
+from app.services import accounts
+from app.services import workspace as workspace_service
 
 logger = logging.getLogger(__name__)
 MAX_JSON_BYTES = 16 * 1024
@@ -116,20 +117,24 @@ class SecureRoute(APIRoute):
             except RequestValidationError:
                 # FastAPI's default error includes rejected input (e.g. passwords).
                 response = error(422, "VALIDATION_ERROR", "Invalid request data.")
-            except (InvalidToken, accounts.InvalidCredentials, phase4.Unauthorized):
+            except (
+                InvalidToken,
+                accounts.InvalidCredentials,
+                workspace_service.Unauthorized,
+            ):
                 response = error(
                     401,
                     "UNAUTHENTICATED",
                     "Authentication is required or invalid.",
                     headers={"WWW-Authenticate": "Bearer"},
                 )
-            except (accounts.DuplicateEmail, phase4.Conflict):
+            except (accounts.DuplicateEmail, workspace_service.Conflict):
                 response = error(
                     409, "CONFLICT", "The operation conflicts with existing data."
                 )
-            except phase4.NotFound:
+            except workspace_service.NotFound:
                 response = error(404, "NOT_FOUND", "Resource not found.")
-            except phase4.Forbidden:
+            except workspace_service.Forbidden:
                 response = error(403, "FORBIDDEN", "Administrator permission required.")
             except RateLimited as exc:
                 response = error(

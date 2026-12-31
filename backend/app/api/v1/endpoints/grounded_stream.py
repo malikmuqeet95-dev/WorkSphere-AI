@@ -10,7 +10,7 @@ from starlette.concurrency import run_in_threadpool
 from app.llm.errors import LLMError
 from app.llm.types import Usage
 from app.retrieval.context import ABSTAIN, labels, validate_grounded
-from app.schemas.phase8 import CitationView
+from app.schemas.chat import CitationView
 from app.services import chat
 
 logger = logging.getLogger(__name__)
@@ -24,7 +24,14 @@ def authorized_context(factory, turn, prepare):
     with factory() as db:
         with db.begin():
             chat.owned(db, turn.actor, turn.wid, turn.cid)
-        grounding = prepare(db, turn.actor, turn.wid, turn.question)
+        options = {}
+        if turn.document_ids or turn.advanced:
+            options = dict(
+                document_ids=turn.document_ids,
+                advanced=turn.advanced,
+                previous=turn.previous,
+            )
+        grounding = prepare(db, turn.actor, turn.wid, turn.question, **options)
         with db.begin():
             chat.owned(db, turn.actor, turn.wid, turn.cid, lock=True)
             if not chat.grounded.still_current(db, turn.wid, grounding.sources):
@@ -50,6 +57,10 @@ async def relay_grounded(turn, settings, factory, prepare, generate):
             )
             usage = result.generation.usage
             answer, citations = validate_grounded(result.answer, grounding)
+            if turn.document_ids and set(turn.document_ids) != {
+                p.document_id for _, p in citations
+            }:
+                answer, citations = ABSTAIN, ()
         with anyio.CancelScope(shield=True):
             committed = await run_in_threadpool(
                 chat.finalize,

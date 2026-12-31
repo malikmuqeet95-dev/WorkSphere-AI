@@ -1,0 +1,126 @@
+{
+  "date": "2026-12-28T21:05:55.975989+00:00",
+  "table": [
+    {
+      "layout": "source-offsets-v1",
+      "strategy": "dense",
+      "R@1": 0.8125,
+      "R@3": 1,
+      "R@5": 1,
+      "MRR@5": 0.9167,
+      "median_ms": 212.8
+    },
+    {
+      "layout": "source-offsets-v1",
+      "strategy": "sparse",
+      "R@1": 0.9375,
+      "R@3": 1,
+      "R@5": 1,
+      "MRR@5": 1,
+      "median_ms": 202.61
+    },
+    {
+      "layout": "source-offsets-v1",
+      "strategy": "hybrid",
+      "R@1": 0.9375,
+      "R@3": 1,
+      "R@5": 1,
+      "MRR@5": 1,
+      "median_ms": 243.11
+    },
+    {
+      "layout": "source-offsets-v1",
+      "strategy": "rerank",
+      "R@1": 0.9375,
+      "R@3": 1,
+      "R@5": 1,
+      "MRR@5": 1,
+      "median_ms": 292.39
+    },
+    {
+      "layout": "source-offsets-v1",
+      "strategy": "advanced",
+      "R@1": 0.9375,
+      "R@3": 1,
+      "R@5": 1,
+      "MRR@5": 1,
+      "median_ms": 621.7
+    },
+    {
+      "layout": "layout-v2",
+      "strategy": "dense",
+      "R@1": 0.9375,
+      "R@3": 1,
+      "R@5": 1,
+      "MRR@5": 1,
+      "median_ms": 246.19
+    },
+    {
+      "layout": "layout-v2",
+      "strategy": "sparse",
+      "R@1": 0.9375,
+      "R@3": 1,
+      "R@5": 1,
+      "MRR@5": 1,
+      "median_ms": 266.29
+    },
+    {
+      "layout": "layout-v2",
+      "strategy": "hybrid",
+      "R@1": 0.9375,
+      "R@3": 1,
+      "R@5": 1,
+      "MRR@5": 1,
+      "median_ms": 305.09
+    },
+    {
+      "layout": "layout-v2",
+      "strategy": "rerank",
+      "R@1": 0.9375,
+      "R@3": 1,
+      "R@5": 1,
+      "MRR@5": 1,
+      "median_ms": 369.04
+    },
+    {
+      "layout": "layout-v2",
+      "strategy": "advanced",
+      "R@1": 0.9375,
+      "R@3": 1,
+      "R@5": 1,
+      "MRR@5": 1,
+      "median_ms": 700.96
+    }
+  ],
+  "samples": [
+    {
+      "case": "spreadsheet",
+      "input_tokens": 363,
+      "output_tokens": 19,
+      "generation_ms": 17080,
+      "total_ms": 17765.09
+    },
+    {
+      "case": "compare",
+      "input_tokens": 375,
+      "output_tokens": 33,
+      "generation_ms": 13993,
+      "total_ms": 15488.23
+    },
+    {
+      "case": "malicious",
+      "input_tokens": 363,
+      "output_tokens": 26,
+      "generation_ms": 10894,
+      "total_ms": 11843.82
+    },
+    {
+      "case": "missing",
+      "input_tokens": 365,
+      "output_tokens": 23,
+      "generation_ms": 11475,
+      "total_ms": 12709.06
+    }
+  ],
+  "ocr": 6764.63
+}

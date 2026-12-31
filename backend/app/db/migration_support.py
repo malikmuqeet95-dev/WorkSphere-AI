@@ -23,7 +23,7 @@ from app.db.base import Base
 from app.models.registry import ALL_MODELS
 
 BACKEND = Path(__file__).resolve().parents[2]
-REVISION = "0001_phase4"
+REVISION = "0004_automation"
 METADATA_TABLES = frozenset(model.__tablename__ for model in ALL_MODELS)
 
 
@@ -53,7 +53,7 @@ def require_local_dev(engine: Engine) -> None:
 
 
 def preflight(engine: Engine) -> str:
-    """Permit an empty app database or an already-installed exact schema."""
+    """Permit an empty app database or a recognized Alembic revision."""
     require_local_dev(engine)
     with engine.connect() as conn:
         if conn.dialect.default_schema_name != "public":
@@ -63,8 +63,18 @@ def preflight(engine: Engine) -> str:
         if not names and revision is None:
             print("[PASS] Empty local worksphere database; migration can proceed")
             return "empty"
+        connected = (METADATA_TABLES - {"automations"}) | {"alembic_version"}
+        if names == connected and revision == "0003_connectors":
+            return "connected"
+        product = connected - {"connectors"}
+        if names == product and revision == "0002_product":
+            return "product"
+        legacy = product - {"feedback", "invitations"}
+        if names == legacy and revision == "0001_phase4":
+            print("[PASS] MVP schema recognized for product upgrade")
+            return "legacy"
         if names == METADATA_TABLES | {"alembic_version"} and revision == REVISION:
-            print("[PASS] Initial revision already installed; upgrade is idempotent")
+            print("[PASS] Product revision already installed; upgrade is idempotent")
             return "head"
         raise RuntimeError(
             "Unexpected schema or migration revision. Stop; do not drop "
@@ -101,7 +111,7 @@ def verify_schema(engine: Engine) -> None:
             print(f"[PASS] {name}: live columns, PK, FK, unique, checks and indexes")
         command.check(migration_config(conn))
     print(
-        "[SUCCESS] 15 business tables + alembic_version; revision and"
+        "[SUCCESS] Product business tables + alembic_version; revision and"
         " drift checks passed"
     )
 

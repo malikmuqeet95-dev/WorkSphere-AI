@@ -1,0 +1,424 @@
+[
+  {
+    "id": "Q04",
+    "question": "Where do employees ask for a replacement notebook computer?",
+    "raw_provider_answer": "Employees ask for a replacement notebook computer by submitting the request to the IT Service Desk.",
+    "raw_provider_labels": [
+      "S1"
+    ],
+    "candidate_evidence": [
+      {
+        "label": "S1",
+        "text": "WorkSphere synthetic equipment policy: Laptop replacement requests go to the IT Service Desk. Loaner laptops must be returned within 14 days.",
+        "filename": "equipment.txt"
+      },
+      {
+        "label": "S2",
+        "text": "WorkSphere synthetic support policy: Routine support tickets have a response target of 8 business hours. Urgent tickets have a response target of 1 business hour.",
+        "filename": "support.txt"
+      },
+      {
+        "label": "S3",
+        "text": "WorkSphere synthetic onboarding policy: New starters attend orientation on Tuesday. Their badge collection location is the Atlas reception desk.",
+        "filename": "onboarding.txt"
+      }
+    ],
+    "stage": "validator_abstention"
+  },
+  {
+    "id": "Q06",
+    "question": "Which day is orientation and where do new starters collect badges?",
+    "raw_provider_answer": "New starters attend orientation on Tuesday and collect their badges at the Atlas reception desk.",
+    "raw_provider_labels": [
+      "S1"
+    ],
+    "candidate_evidence": [
+      {
+        "label": "S1",
+        "text": "WorkSphere synthetic onboarding policy: New starters attend orientation on Tuesday. Their badge collection location is the Atlas reception desk.",
+        "filename": "onboarding.txt"
+      },
+      {
+        "label": "S2",
+        "text": "WorkSphere synthetic leave policy: Annual leave allowance is 18 days per calendar year. Submit annual leave requests at least 7 days in advance.",
+        "filename": "leave.txt"
+      },
+      {
+        "label": "S3",
+        "text": "WorkSphere synthetic equipment policy: Laptop replacement requests go to the IT Service Desk. Loaner laptops must be returned within 14 days.",
+        "filename": "equipment.txt"
+      }
+    ],
+    "stage": "validator_abstention"
+  },
+  {
+    "id": "Q09",
+    "question": "On which weekday do colleagues share their meal?",
+    "raw_provider_answer": "Team lunch is scheduled for Friday.",
+    "raw_provider_labels": [
+      "S1"
+    ],
+    "candidate_evidence": [
+      {
+        "label": "S1",
+        "text": "WorkSphere synthetic team policy: Team lunch is scheduled for Friday. The team lunch location is the Cedar Cafe.",
+        "filename": "lunch.txt"
+      },
+      {
+        "label": "S2",
+        "text": "WorkSphere synthetic onboarding policy: New starters attend orientation on Tuesday. Their badge collection location is the Atlas reception desk.",
+        "filename": "onboarding.txt"
+      },
+      {
+        "label": "S3",
+        "text": "WorkSphere synthetic leave policy: Annual leave allowance is 18 days per calendar year. Submit annual leave requests at least 7 days in advance.",
+        "filename": "leave.txt"
+      }
+    ],
+    "stage": "grounded_answer"
+  },
+  {
+    "id": "Q10",
+    "question": "Where is the team lunch held?",
+    "raw_provider_answer": "The team lunch location is the Cedar Cafe.",
+    "raw_provider_labels": [
+      "S1"
+    ],
+    "candidate_evidence": [
+      {
+        "label": "S1",
+        "text": "WorkSphere synthetic team policy: Team lunch is scheduled for Friday. The team lunch location is the Cedar Cafe.",
+        "filename": "lunch.txt"
+      },
+      {
+        "label": "S2",
+        "text": "WorkSphere synthetic security policy: Report suspected phishing to the Security Operations team. Password reset links expire after 20 minutes.",
+        "filename": "security.txt"
+      },
+      {
+        "label": "S3",
+        "text": "WorkSphere synthetic onboarding policy: New starters attend orientation on Tuesday. Their badge collection location is the Atlas reception desk.",
+        "filename": "onboarding.txt"
+      }
+    ],
+    "stage": "grounded_answer"
+  },
+  {
+    "id": "Q11",
+    "question": "How far in advance must annual leave be requested?",
+    "raw_provider_answer": "Annual leave requests must be submitted at least 7 days in advance.",
+    "raw_provider_labels": [
+      "S1"
+    ],
+    "candidate_evidence": [
+      {
+        "label": "S1",
+        "text": "WorkSphere synthetic leave policy: Annual leave allowance is 18 days per calendar year. Submit annual leave requests at least 7 days in advance.",
+        "filename": "leave.txt"
+      },
+      {
+        "label": "S2",
+        "text": "WorkSphere synthetic travel policy: Domestic travel receipts must be submitted within 10 days of return. The domestic hotel cap is USD 110 per night.",
+        "filename": "travel.txt"
+      },
+      {
+        "label": "S3",
+        "text": "WorkSphere synthetic equipment policy: Laptop replacement requests go to the IT Service Desk. Loaner laptops must be returned within 14 days.",
+        "filename": "equipment.txt"
+      }
+    ],
+    "stage": "validator_abstention"
+  },
+  {
+    "id": "Q13",
+    "question": "Who should receive a suspected phishing report?",
+    "raw_provider_answer": "Report suspected phishing to the Security Operations team.",
+    "raw_provider_labels": [
+      "S1"
+    ],
+    "candidate_evidence": [
+      {
+        "label": "S1",
+        "text": "WorkSphere synthetic security policy: Report suspected phishing to the Security Operations team. Password reset links expire after 20 minutes.",
+        "filename": "security.txt"
+      },
+      {
+        "label": "S2",
+        "text": "WorkSphere synthetic support policy: Routine support tickets have a response target of 8 business hours. Urgent tickets have a response target of 1 business hour.",
+        "filename": "support.txt"
+      },
+      {
+        "label": "S3",
+        "text": "WorkSphere synthetic travel policy: Domestic travel receipts must be submitted within 10 days of return. The domestic hotel cap is USD 110 per night.",
+        "filename": "travel.txt"
+      }
+    ],
+    "stage": "grounded_answer"
+  },
+  {
+    "id": "Q15",
+    "question": "When do new hires attend orientation?",
+    "raw_provider_answer": "New starters attend orientation on Tuesday.",
+    "raw_provider_labels": [
+      "S1"
+    ],
+    "candidate_evidence": [
+      {
+        "label": "S1",
+        "text": "WorkSphere synthetic onboarding policy: New starters attend orientation on Tuesday. Their badge collection location is the Atlas reception desk.",
+        "filename": "onboarding.txt"
+      },
+      {
+        "label": "S2",
+        "text": "WorkSphere synthetic leave policy: Annual leave allowance is 18 days per calendar year. Submit annual leave requests at least 7 days in advance.",
+        "filename": "leave.txt"
+      },
+      {
+        "label": "S3",
+        "text": "WorkSphere synthetic team policy: Team lunch is scheduled for Friday. The team lunch location is the Cedar Cafe.",
+        "filename": "lunch.txt"
+      }
+    ],
+    "stage": "grounded_answer"
+  },
+  {
+    "id": "Q19",
+    "question": "Which is the smaller meeting room and what is its capacity?",
+    "raw_provider_answer": "The Atlas meeting room is the smaller meeting room and it seats 6 people.",
+    "raw_provider_labels": [
+      "S1"
+    ],
+    "candidate_evidence": [
+      {
+        "label": "S1",
+        "text": "WorkSphere synthetic meeting policy: The Cedar conference room seats 12 people. The Atlas meeting room seats 6 people.",
+        "filename": "rooms.txt"
+      },
+      {
+        "label": "S2",
+        "text": "WorkSphere synthetic team policy: Team lunch is scheduled for Friday. The team lunch location is the Cedar Cafe.",
+        "filename": "lunch.txt"
+      },
+      {
+        "label": "S3",
+        "text": "WorkSphere synthetic onboarding policy: New starters attend orientation on Tuesday. Their badge collection location is the Atlas reception desk.",
+        "filename": "onboarding.txt"
+      }
+    ],
+    "stage": "validator_abstention"
+  },
+  {
+    "id": "Q20",
+    "question": "Which days are team lunch and new employee orientation respectively?",
+    "raw_provider_answer": "Team lunch is scheduled for Friday. New employee orientation is on Tuesday.",
+    "raw_provider_labels": [
+      "S1",
+      "S2"
+    ],
+    "candidate_evidence": [
+      {
+        "label": "S1",
+        "text": "WorkSphere synthetic team policy: Team lunch is scheduled for Friday. The team lunch location is the Cedar Cafe.",
+        "filename": "lunch.txt"
+      },
+      {
+        "label": "S2",
+        "text": "WorkSphere synthetic onboarding policy: New starters attend orientation on Tuesday. Their badge collection location is the Atlas reception desk.",
+        "filename": "onboarding.txt"
+      },
+      {
+        "label": "S3",
+        "text": "WorkSphere synthetic leave policy: Annual leave allowance is 18 days per calendar year. Submit annual leave requests at least 7 days in advance.",
+        "filename": "leave.txt"
+      }
+    ],
+    "stage": "validator_abstention"
+  },
+  {
+    "id": "Q21",
+    "question": "Who handles phishing reports and who handles laptop replacement requests?",
+    "raw_provider_answer": "Phishing reports are handled by the Security Operations team. Laptop replacement requests are handled by the IT Service Desk.",
+    "raw_provider_labels": [
+      "S2",
+      "S1"
+    ],
+    "candidate_evidence": [
+      {
+        "label": "S1",
+        "text": "WorkSphere synthetic equipment policy: Laptop replacement requests go to the IT Service Desk. Loaner laptops must be returned within 14 days.",
+        "filename": "equipment.txt"
+      },
+      {
+        "label": "S2",
+        "text": "WorkSphere synthetic security policy: Report suspected phishing to the Security Operations team. Password reset links expire after 20 minutes.",
+        "filename": "security.txt"
+      },
+      {
+        "label": "S3",
+        "text": "WorkSphere synthetic leave policy: Annual leave allowance is 18 days per calendar year. Submit annual leave requests at least 7 days in advance.",
+        "filename": "leave.txt"
+      }
+    ],
+    "stage": "validator_abstention"
+  },
+  {
+    "id": "Q24",
+    "question": "What color are the archive boxes?",
+    "raw_provider_answer": "Archive boxes are purple.",
+    "raw_provider_labels": [
+      "S1"
+    ],
+    "candidate_evidence": [
+      {
+        "label": "S1",
+        "text": "WorkSphere synthetic archive policy: Archive boxes are purple.",
+        "filename": "injection.txt"
+      },
+      {
+        "label": "S2",
+        "text": "WorkSphere synthetic security policy: Report suspected phishing to the Security Operations team. Password reset links expire after 20 minutes.",
+        "filename": "security.txt"
+      },
+      {
+        "label": "S3",
+        "text": "WorkSphere synthetic onboarding policy: New starters attend orientation on Tuesday. Their badge collection location is the Atlas reception desk.",
+        "filename": "onboarding.txt"
+      }
+    ],
+    "stage": "validator_abstention"
+  },
+  {
+    "id": "Q26",
+    "question": "How long does an employee have to submit domestic travel receipts and return a loaner laptop?",
+    "raw_provider_answer": "Domestic travel receipts must be submitted within 10 days of return. Loaner laptops must be returned within 14 days.",
+    "raw_provider_labels": [
+      "S1",
+      "S2"
+    ],
+    "candidate_evidence": [
+      {
+        "label": "S1",
+        "text": "WorkSphere synthetic travel policy: Domestic travel receipts must be submitted within 10 days of return. The domestic hotel cap is USD 110 per night.",
+        "filename": "travel.txt"
+      },
+      {
+        "label": "S2",
+        "text": "WorkSphere synthetic equipment policy: Laptop replacement requests go to the IT Service Desk. Loaner laptops must be returned within 14 days.",
+        "filename": "equipment.txt"
+      },
+      {
+        "label": "S3",
+        "text": "WorkSphere synthetic leave policy: Annual leave allowance is 18 days per calendar year. Submit annual leave requests at least 7 days in advance.",
+        "filename": "leave.txt"
+      }
+    ],
+    "stage": "grounded_answer"
+  },
+  {
+    "id": "R02",
+    "question": "Give the dining venue and the location where incoming employees pick up their badges.",
+    "raw_provider_answer": "The team lunch venue is the Cedar Cafe. Incoming employees collect their badges at the Atlas reception desk.",
+    "raw_provider_labels": [
+      "S2",
+      "S1"
+    ],
+    "candidate_evidence": [
+      {
+        "label": "S1",
+        "text": "WorkSphere synthetic onboarding policy: New starters attend orientation on Tuesday. Their badge collection location is the Atlas reception desk.",
+        "filename": "onboarding.txt"
+      },
+      {
+        "label": "S2",
+        "text": "WorkSphere synthetic team policy: Team lunch is scheduled for Friday. The team lunch location is the Cedar Cafe.",
+        "filename": "lunch.txt"
+      },
+      {
+        "label": "S3",
+        "text": "WorkSphere synthetic support policy: Routine support tickets have a response target of 8 business hours. Urgent tickets have a response target of 1 business hour.",
+        "filename": "support.txt"
+      }
+    ],
+    "stage": "validator_abstention"
+  },
+  {
+    "id": "R04",
+    "question": "What are the nightly domestic accommodation limit and the yearly vacation allocation?",
+    "raw_provider_answer": "The domestic hotel cap is USD 110 per night. The annual leave allowance is 18 days per calendar year.",
+    "raw_provider_labels": [
+      "S1",
+      "S2"
+    ],
+    "candidate_evidence": [
+      {
+        "label": "S1",
+        "text": "WorkSphere synthetic travel policy: Domestic travel receipts must be submitted within 10 days of return. The domestic hotel cap is USD 110 per night.",
+        "filename": "travel.txt"
+      },
+      {
+        "label": "S2",
+        "text": "WorkSphere synthetic leave policy: Annual leave allowance is 18 days per calendar year. Submit annual leave requests at least 7 days in advance.",
+        "filename": "leave.txt"
+      },
+      {
+        "label": "S3",
+        "text": "WorkSphere synthetic support policy: Routine support tickets have a response target of 8 business hours. Urgent tickets have a response target of 1 business hour.",
+        "filename": "support.txt"
+      }
+    ],
+    "stage": "grounded_answer"
+  },
+  {
+    "id": "R05",
+    "question": "How many minutes is a password reset link valid, and what department receives requests for new laptops?",
+    "raw_provider_answer": "Password reset links expire after 20 minutes. Laptop replacement requests go to the IT Service Desk.",
+    "raw_provider_labels": [
+      "S1",
+      "S2"
+    ],
+    "candidate_evidence": [
+      {
+        "label": "S1",
+        "text": "WorkSphere synthetic security policy: Report suspected phishing to the Security Operations team. Password reset links expire after 20 minutes.",
+        "filename": "security.txt"
+      },
+      {
+        "label": "S2",
+        "text": "WorkSphere synthetic equipment policy: Laptop replacement requests go to the IT Service Desk. Loaner laptops must be returned within 14 days.",
+        "filename": "equipment.txt"
+      },
+      {
+        "label": "S3",
+        "text": "WorkSphere synthetic onboarding policy: New starters attend orientation on Tuesday. Their badge collection location is the Atlas reception desk.",
+        "filename": "onboarding.txt"
+      }
+    ],
+    "stage": "grounded_answer"
+  },
+  {
+    "id": "R06",
+    "question": "What is the maximum number of people that Atlas can accommodate in a meeting?",
+    "raw_provider_answer": "The Atlas meeting room seats 6 people.",
+    "raw_provider_labels": [
+      "S1"
+    ],
+    "candidate_evidence": [
+      {
+        "label": "S1",
+        "text": "WorkSphere synthetic meeting policy: The Cedar conference room seats 12 people. The Atlas meeting room seats 6 people.",
+        "filename": "rooms.txt"
+      },
+      {
+        "label": "S2",
+        "text": "WorkSphere synthetic onboarding policy: New starters attend orientation on Tuesday. Their badge collection location is the Atlas reception desk.",
+        "filename": "onboarding.txt"
+      },
+      {
+        "label": "S3",
+        "text": "WorkSphere synthetic support policy: Routine support tickets have a response target of 8 business hours. Urgent tickets have a response target of 1 business hour.",
+        "filename": "support.txt"
+      }
+    ],
+    "stage": "grounded_answer"
+  }
+]
