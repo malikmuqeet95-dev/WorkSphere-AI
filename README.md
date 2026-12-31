@@ -1,92 +1,65 @@
-# WorkSphere AI
+﻿# WorkSphere AI
 
-A full-stack AI workspace for searching organizational knowledge, asking source-grounded questions and executing controlled internal workflows.
+A full-stack AI workspace for searching organizational knowledge, asking source-grounded questions with citations, and executing controlled, human-approved internal workflows.
 
-Built by Malik Muqeet as a Full-Stack AI Engineering portfolio project.
+Built by Malik Muqeet (`malikmuqeet95-dev`) as a Full-Stack AI Engineering portfolio project.
+## Live Demo: https://work-sphere-ai-seven.vercel.app
 
-## v1.3.0 release candidate
+> *Note:* The free Render backend sleeps after 15 minutes of inactivity, so the first request may take \~30–60 seconds to wake up.
 
-Open **Automation studio** inside a workspace to build and validate a workflow, save a version, request publication, and run it. Existing Workflows and Approvals remain available. Each protected studio action has its own approval in **Runs & approvals**.
+## Core Features
 
-- Five bounded LangGraph roles share cited evidence. Local Ollama analysis is optional.
-- Seven templates cover onboarding, policy research, support requests, summaries, business reports, comparisons and weekly reporting.
-- Workspace administrators can authorize read-only MCP tools and optional Slack, Resend, Google Calendar and GitHub integrations.
-- Upgrade through Alembic `0004_automation` before enabling the studio. Rebuild workers with LangGraph and run a single beat scheduler. Never publish a credential or put one in a workflow.
+* **Workspace & RBAC:** Multi-workspace authentication, team invitations with one-time codes, member roles, and persistent audit logs.
+* **Document Ingestion & OCR:** Asynchronous PDF, DOCX, TXT, CSV, PNG/JPEG, and XLSX ingestion with durable processing status via Celery, Redis, and S3-compatible storage.
+* **Hybrid RAG & Grounded Chat:** Dense semantic and BM25 sparse retrieval, reciprocal-rank fusion (RRF), cross-encoder reranking, streaming SSE answers, clickable source citations, and explicit insufficient-evidence responses.
+* **Automation Studio (v1.3.0):** Build, validate, version, and publish multi-step LangGraph workflows across five bounded roles with seven built-in templates and human-in-the-loop (HITL) approvals.
+* **Search & Compare:** Filter documents and versions, inspect chunks, and compare two ready files side-by-side with exportable Markdown/PDF evidence.
+* **External Connectors & MCP:** Workspace admins can authorize read-only MCP tools and optional Google Drive, Notion, Slack, Resend, Google Calendar, and GitHub integrations.
+* **Evaluation & Observability:** Synthetic evaluation corpus (`evaluation/`), deterministic retrieval and citation metrics, token/cost tracking, and optional Langfuse metadata tracing.
+* **CI/CD & Containerization:** GitHub Actions pipeline (`.github/workflows/ci.yml`) running Ruff lint/format, Alembic migrations, `pytest` (≥80% coverage), Next.js lint/tests/build, and production Linux Docker image builds.
 
-## v1.2.0 release candidate
+## What It Does
 
-- Extract scanned PDF pages, PNG and JPEG images locally, and inspect visible XLSX rows.
-- Select up to five current documents for knowledge chat. Use Search & compare to filter results and compare two ready files or versions with exportable evidence.
-- Admins can publish a selected Google Drive file or Notion page and enable hourly checks. Credentials require a dedicated server encryption key.
-- Back up existing data before upgrading to Alembic `0003_connectors`. Update both the API and worker dependencies. The original chunker and hybrid search remain the defaults.
+* Enforces workspace membership and role-based access control on the server for all documents, chats, and workflows.
+* Processes uploaded documents asynchronously, tracks job lifecycles, extracts text/tables/OCR locally, and indexes embeddings in Qdrant.
+* Answers user questions using source-grounded retrieval with clickable citations, explicitly refusing when evidence is insufficient.
+* Generates document summaries, structured business reports, and side-by-side file comparisons exportable as Markdown or PDF.
+* Orchestrates multi-step LangGraph workflows where protected actions and internal requests require explicit human approval before execution.
+* Runs reproducible evaluations with token/cost accounting and metadata-only Langfuse tracing.
+* Deploys via containerized Docker services or split free-tier cloud hosting (Vercel, Render, Neon, Upstash, Qdrant Cloud).
 
-## v1.1.0 release candidate
-
-Back up existing installations and upgrade Alembic to `0002_product` before starting the new API and workers. Review migrated editor permissions with each workspace administrator. Invitations use a one-time code shared through a trusted channel.
-
-- Find recent work, switch teams and review pending approvals from the dashboard.
-- Compare file versions, inspect chunks and open sources alongside chat.
-- Download saved conversations, answers, reports and summaries as Markdown or PDF.
-- Review feedback, usage, latency and historical evaluation results in separate views.
-
-## What it does
-
-- Workspace membership and role-based access, with authenticated document management.
-- Asynchronous PDF, DOCX, TXT and CSV ingestion with durable processing status.
-- Dense semantic and BM25 sparse retrieval, reciprocal-rank fusion and cross-encoder reranking.
-- Streaming grounded chat with clickable source citations and an explicit insufficient-evidence response.
-- Document summaries, structured business reports and AI-selected read-only tools.
-- LangGraph workflow orchestration; internal requests require an explicit human decision before creation. Execution and audit history persist.
-- Reproducible evaluation, token and estimated-cost accounting, metadata-only Langfuse evaluation tracing.
-- Containerized single-node deployment, CI and backup/restore procedures.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  U[Browser] --> G[Caddy gateway]
-  G --> F[Next.js frontend]
+  U[Browser] --> G[Caddy Gateway / Vercel Edge]
+  G --> F[Next.js Frontend]
   G --> A[FastAPI API]
-  F -->|Same-origin HTTPS API| G
-  A --> P[(PostgreSQL)]
-  A --> R[(Redis)]
+  F -->|HTTPS API + SSE| A
+  A --> P[(PostgreSQL / Neon)]
+  A --> R[(Redis / Upstash)]
   A --> S[(SeaweedFS S3)]
-  A --> Q[(Qdrant)]
-  R --> W[Celery ingestion worker]
+  A --> Q[(Qdrant Vector DB)]
+  R --> W[Celery Ingestion Worker]
   W --> S
   W --> P
   W --> Q
-  A --> E[Local embeddings and reranker]
+  A --> E[Local Embeddings & Reranker]
   E --> Q
-  A --> L[Opt-in LLM provider]
-  A --> H[LangGraph and approval boundary]
+  A --> L[Groq LLM / Optional Ollama]
+  A --> H[LangGraph & HITL Approval Boundary]
   H --> P
-  V[Evaluation runner] --> A
-  V --> T[Optional Langfuse metadata traces]
+  V[Evaluation Runner] --> A
+  V --> T[Optional Langfuse Metadata Traces]
 ```
 
 | Layer | Technology |
-|---|---|
-| Frontend | Next.js, React, TypeScript, TanStack Query |
-| API and persistence | FastAPI, Pydantic, SQLAlchemy, Alembic, PostgreSQL |
-| Ingestion and cache | Celery, Redis, SeaweedFS S3 |
-| Retrieval | Qdrant, FastEmbed BGE and BM25, local cross-encoder |
-| LLM and agents | Groq or local Ollama adapter, structured responses, LangGraph |
-| Evaluation | Synthetic fixtures, deterministic metrics, manual review, Langfuse |
-| Operations | Docker Compose, Caddy, GitHub Actions |
-
-## Run locally
-
-See the [deployment guide](docs/PHASE13_DEPLOYMENT.md) and [document processing guide](docs/PHASE7_PARSE_STAGE.md). Use isolated synthetic data and private environment files. Cloud LLM calls are opt-in.
-
-- [System architecture](docs/SYSTEM_ARCHITECTURE.md)
-- [API contracts](docs/API_CONTRACTS.md)
-- [Evaluation](docs/PHASE11_AI_EVALUATION_LLMOPS.md)
-- [Release QA](docs/PHASE12_RELEASE_QA.md)
-- [Release notes](CHANGELOG.md)
-
-## Security and limitations
-
-Access checks are enforced on the server, not just in the UI. Protected actions require approval, and source access is rechecked. A single-node MVP is not a highly available enterprise deployment. Synthetic benchmark scores do not establish general production accuracy. Public registration requires abuse monitoring. Cloud calls can incur charges and may transmit selected approved evidence; never upload confidential documents without authorization.
-
-See the security design and [deployment guide](docs/PHASE13_DEPLOYMENT.md) for operating boundaries. No guarantee of perfect grounding or zero vulnerabilities is implied.
+| :--- | :--- |
+| **Frontend** | Next.js, React, TypeScript, TanStack Query, Playwright (E2E) |
+| **API & Persistence** | FastAPI, Python 3.12, Pydantic, SQLAlchemy, Alembic, PostgreSQL (Neon) |
+| **Ingestion & Cache** | Celery, Redis (Upstash), SeaweedFS S3 |
+| **Retrieval & Vectors** | Qdrant, FastEmbed BGE, BM25, local cross-encoder |
+| **LLM & Agents** | Groq (`openai/gpt-oss-120b`) or local Ollama, structured outputs, LangGraph |
+| **Evaluation** | Synthetic fixtures (`evaluation/`), deterministic metrics, manual review, Langfuse |
+| **Operations & Hosting** | Docker Compose, Caddy, GitHub Actions CI, Vercel, Render |

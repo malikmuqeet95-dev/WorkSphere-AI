@@ -51,7 +51,7 @@ def issue_cookie(
         expires=grant.refresh_expires_at.astimezone(UTC),
         httponly=True,
         secure=cfg.auth_cookie_secure,
-        samesite="lax",
+        samesite="none" if cfg.auth_cookie_secure else "lax",
         path=COOKIE_PATH,
     )
     return AccessResponse(access_token=grant.access_token, expires_in=grant.expires_in)
@@ -117,7 +117,7 @@ def logout(
         path=COOKIE_PATH,
         secure=http.auth_cookie_secure,
         httponly=True,
-        samesite="lax",
+        samesite="none" if http.auth_cookie_secure else "lax",
     )
     return response
 
