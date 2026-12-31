@@ -79,6 +79,7 @@ export function errorMessage(error: unknown): string {
 export function createTransport(
   base: string,
   fetcher: typeof fetch = fetch,
+  browserOrigin = typeof window === "undefined" ? undefined : window.location.origin,
 ): Transport {
   const url = new URL(base);
   if (
@@ -105,6 +106,15 @@ export function createTransport(
     if (target.origin !== url.origin || !target.pathname.startsWith("/api/v1/")) {
       throw new Error("API path escapes base URL");
     }
+    // Keep the HttpOnly refresh cookie first-party across separate HTTPS sites.
+    // Bearer traffic (including uploads and streams) still goes straight to the API.
+    const useSessionProxy =
+      browserOrigin &&
+      url.protocol === "https:" &&
+      url.origin !== browserOrigin &&
+      options.cookie &&
+      ["/auth/login", "/auth/refresh", "/auth/logout"].includes(path);
+    const endpoint = useSessionProxy ? new URL(target.pathname, browserOrigin) : target;
     const headers = new Headers({
       Accept: options.response === "stream" ? "text/event-stream" : "application/json",
     });
@@ -115,7 +125,7 @@ export function createTransport(
     if (options.token) headers.set("Authorization", "Bearer " + options.token);
     let response: Response;
     try {
-      response = await fetcher(target, {
+      response = await fetcher(endpoint, {
         method: options.method ?? "GET",
         headers,
         body:

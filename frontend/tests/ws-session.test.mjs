@@ -41,6 +41,39 @@ function harness(handler = () => undefined) {
 }
 const login = (client) =>
   client.login({ email: profile.email, password: "test-only-password" });
+test("cross-site login, page reload and logout share the UI cookie path", async () => {
+  const ui = "https://app.example";
+  const api = "https://api.example.net/api/v1";
+  const calls = [];
+  const transport = createTransport(
+    api,
+    async (url, init) => {
+      calls.push(String(url));
+      if (url.pathname.endsWith("/me")) {
+        assert.equal(init.credentials, "omit");
+        return Response.json(profile);
+      }
+      assert.equal(init.credentials, "include");
+      assert.equal(init.headers.get("X-CSRF-Protection"), "1");
+      return url.pathname.endsWith("/logout")
+        ? new Response(null, { status: 204 })
+        : Response.json(grant());
+    },
+    ui,
+  );
+  await login(new SessionClient(transport));
+  const reloaded = new SessionClient(transport);
+  await reloaded.restore();
+  assert.equal(reloaded.getSnapshot().user.id, profile.id);
+  await reloaded.logout();
+  assert.deepEqual(calls, [
+    ui + "/api/v1/auth/login",
+    api + "/auth/me",
+    ui + "/api/v1/auth/refresh",
+    api + "/auth/me",
+    ui + "/api/v1/auth/logout",
+  ]);
+});
 test("cookie requests use credentials, JSON and CSRF header", async () => {
   const t = createTransport(base, async (url, init) => {
     assert.equal(String(url), base + "/auth/login");
