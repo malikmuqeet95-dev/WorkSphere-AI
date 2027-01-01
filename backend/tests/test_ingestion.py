@@ -7,15 +7,16 @@ from uuid import uuid4
 
 import pymupdf
 import pytest
+from botocore.exceptions import ClientError, EndpointConnectionError
 from docx import Document
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api.v1.endpoints import files
 from app.api.v1.http_security import authenticated_user, get_api_db
-from app.ingestion import service
+from app.ingestion import service, storage
 from app.ingestion.parsers import ParseRejected, parse
-from app.ingestion.settings import MAX_FILE
+from app.ingestion.settings import MAX_FILE, StorageSettings
 from app.ingestion.storage import ObjectStore, StorageUnavailable
 from app.ingestion.validation import FileRejected, validate_upload
 from app.services import workspace as workspace_service
@@ -134,6 +135,56 @@ def test_multipart_above_json_limit(api):
     result = client.post(url, files={"file": ("test.txt", b"x" * 20000)})
     assert result.status_code == 202, result.text
     assert result.json()["status"] == "PENDING"
+
+
+@pytest.mark.parametrize(
+    "failure, reason",
+    [
+        ("missing", "invalid_config:S3_SECRET_KEY"),
+        ("invalid", "storage_client_configuration"),
+        ("offline", "EndpointConnectionError"),
+        ("NoSuchBucket", "bucket_missing"),
+        ("AccessDenied", "write_denied"),
+    ],
+)
+def test_upload_dependency_failures_are_safe(monkeypatch, caplog, failure, reason):
+    app = FastAPI()
+    app.include_router(files.router)
+    app.dependency_overrides[get_api_db] = lambda: SimpleNamespace(begin=nullcontext)
+    app.dependency_overrides[authenticated_user] = uuid4
+    monkeypatch.setattr(workspace_service, "access", lambda *a, **kw: None)
+
+    def settings():
+        return StorageSettings(
+            _env_file=None,
+            s3_access_key="private-value",
+            s3_secret_key="" if failure == "missing" else "private-value",
+        )
+
+    def put(**kwargs):
+        if failure == "offline":
+            raise EndpointConnectionError(endpoint_url="private-value")
+        raise ClientError(
+            {"Error": {"Code": failure, "Message": "private-value"}}, "PutObject"
+        )
+
+    def client(*args, **kwargs):
+        if failure == "invalid":
+            raise ValueError("private-value")
+        return SimpleNamespace(put_object=put)
+
+    monkeypatch.setattr(storage, "storage_settings", settings)
+    monkeypatch.setattr(storage.boto3, "client", client)
+    response = TestClient(app).post(
+        f"/workspaces/{uuid4()}/documents",
+        files={"file": ("private-value.txt", b"private-value")},
+    )
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "STORAGE_UNAVAILABLE"
+    assert response.headers["x-request-id"] in caplog.text
+    assert reason in caplog.text
+    assert reason not in response.text
+    assert "private-value" not in caplog.text + response.text
 
 
 def test_non_multipart(api):

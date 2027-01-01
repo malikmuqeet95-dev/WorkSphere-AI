@@ -11,7 +11,6 @@ from starlette.datastructures import UploadFile
 from app.api.v1.http_security import Actor, ApiProblem, Db, SecureRoute
 from app.ingestion import service
 from app.ingestion.settings import MAX_FILE
-from app.ingestion.storage import StorageUnavailable
 from app.ingestion.validation import FileRejected
 from app.schemas.workspace import DocumentQueued
 
@@ -124,10 +123,6 @@ async def store_file(wid, request, db, actor, previous=None):
         raise ApiProblem(
             exc.status, exc.code, "File rejected. Check file type, contents and size."
         ) from None
-    except StorageUnavailable:
-        raise ApiProblem(
-            503, "STORAGE_UNAVAILABLE", "Object storage unavailable."
-        ) from None
 
 
 @router.get(
@@ -144,12 +139,7 @@ async def store_file(wid, request, db, actor, previous=None):
     },
 )
 def download_document(wid: UUID, did: UUID, db: Db, actor: Actor):
-    try:
-        name, data = service.download(db, actor, wid, did)
-    except StorageUnavailable:
-        raise ApiProblem(
-            503, "STORAGE_UNAVAILABLE", "Object storage unavailable."
-        ) from None
+    name, data = service.download(db, actor, wid, did)
     return Response(
         data,
         media_type="application/octet-stream",
@@ -236,7 +226,5 @@ def preview(wid: UUID, did: UUID, db: Db, actor: Actor, page: int = 1):
             "text": "\n".join(u.text for u in units[start : start + 100]),
             "pages": max(1, (len(units) + 99) // 100),
         }
-    except StorageUnavailable:
-        raise ApiProblem(503, "STORAGE_UNAVAILABLE", "Preview unavailable.") from None
     except (ValueError, RuntimeError, ParseRejected, FileRejected, csv.Error):
         raise ApiProblem(422, "INVALID_FILE", "Preview unavailable.") from None

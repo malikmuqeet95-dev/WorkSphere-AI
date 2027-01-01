@@ -3,7 +3,8 @@
 A full-stack AI workspace for searching organizational knowledge, asking source-grounded questions with citations, and executing controlled, human-approved internal workflows.
 
 Built by Malik Muqeet (`malikmuqeet95-dev`) as a Full-Stack AI Engineering portfolio project.
-## Live Demo: https://work-sphere-ai-seven.vercel.app
+## Live Demo: 
+https://work-sphere-ai-seven.vercel.app
 
 > *Note:* The free Render backend sleeps after 15 minutes of inactivity, so the first request may take \~30–60 seconds to wake up.
 

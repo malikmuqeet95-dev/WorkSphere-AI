@@ -5,13 +5,48 @@ from uuid import UUID
 
 import boto3
 from botocore.config import Config
-from botocore.exceptions import ClientError
+from botocore.exceptions import BotoCoreError, ClientError
+from pydantic import ValidationError
 
-from app.ingestion.settings import MAX_ARTIFACT, storage_settings
+from app.ingestion.settings import MAX_ARTIFACT, StorageSettings, storage_settings
 
 
 class StorageUnavailable(Exception):
-    pass
+    def __init__(self, message="Storage unavailable", *, reason="storage_unavailable"):
+        super().__init__(message)
+        self.reason = reason
+
+
+def _client():
+    try:
+        settings = storage_settings()
+        client = boto3.client(
+            "s3",
+            endpoint_url=settings.s3_endpoint_url,
+            aws_access_key_id=settings.s3_access_key.get_secret_value(),
+            aws_secret_access_key=settings.s3_secret_key.get_secret_value(),
+            region_name=settings.s3_region,
+            config=Config(
+                signature_version="s3v4",
+                s3={"addressing_style": "path"},
+                connect_timeout=5,
+                read_timeout=30,
+                retries={"max_attempts": 1, "mode": "standard"},
+            ),
+        )
+        return client, settings.s3_bucket
+    except ValidationError as exc:
+        # Never log validation inputs, which can include credentials.
+        fields = {
+            error["loc"][0].upper()
+            for error in exc.errors(include_input=False)
+            if error["loc"] and error["loc"][0] in StorageSettings.model_fields
+        }
+        raise StorageUnavailable(
+            reason="invalid_config:" + ",".join(sorted(fields))
+        ) from None
+    except (BotoCoreError, ValueError):
+        raise StorageUnavailable(reason="storage_client_configuration") from None
 
 
 def original_key(wid: UUID, did: UUID) -> str:
@@ -29,22 +64,7 @@ class ObjectStore:
         if client is not None:
             self.client, self.bucket = client, bucket
         else:
-            settings = storage_settings()
-            self.bucket = settings.s3_bucket
-            self.client = boto3.client(
-                "s3",
-                endpoint_url=settings.s3_endpoint_url,
-                aws_access_key_id=settings.s3_access_key.get_secret_value(),
-                aws_secret_access_key=settings.s3_secret_key.get_secret_value(),
-                region_name=settings.s3_region,
-                config=Config(
-                    signature_version="s3v4",
-                    s3={"addressing_style": "path"},
-                    connect_timeout=5,
-                    read_timeout=30,
-                    retries={"max_attempts": 1, "mode": "standard"},
-                ),
-            )
+            self.client, self.bucket = _client()
 
     def initialize(self):
         try:
@@ -67,6 +87,18 @@ class ObjectStore:
                 ContentType=mime,
                 Metadata={"sha256": hashlib.sha256(data).hexdigest()},
             )
+        except ClientError as exc:
+            reason = {
+                "NoSuchBucket": "bucket_missing",
+                "AccessDenied": "write_denied",
+                "InvalidAccessKeyId": "invalid_access_key",
+                "SignatureDoesNotMatch": "signature_mismatch",
+            }.get(exc.response.get("Error", {}).get("Code"), "write_rejected")
+            raise StorageUnavailable("Object write failed", reason=reason) from None
+        except BotoCoreError as exc:
+            raise StorageUnavailable(
+                "Object write failed", reason=type(exc).__name__
+            ) from None
         except Exception:
             raise StorageUnavailable("Object write failed") from None
 

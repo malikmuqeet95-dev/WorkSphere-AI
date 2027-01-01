@@ -3,7 +3,7 @@
 from functools import lru_cache
 from urllib.parse import quote, urlsplit, urlunsplit
 
-from pydantic import SecretStr
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.core.config import PROJECT_ROOT
@@ -27,6 +27,16 @@ class StorageSettings(BaseSettings):
     s3_access_key: SecretStr
     s3_secret_key: SecretStr
     s3_region: str = "us-east-1"
+
+    @field_validator(
+        "s3_endpoint_url", "s3_bucket", "s3_access_key", "s3_secret_key", "s3_region"
+    )
+    @classmethod
+    def nonempty(cls, value):
+        raw = value.get_secret_value() if isinstance(value, SecretStr) else value
+        if not raw.strip():
+            raise ValueError("Storage setting cannot be empty")
+        return value
 
 
 @lru_cache

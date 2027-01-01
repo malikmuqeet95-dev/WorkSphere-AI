@@ -25,6 +25,7 @@ from app.core.auth_rate_limit import RateLimited, RateUnavailable, get_rate_redi
 from app.core.http_auth_config import HttpAuthSettings, get_http_auth_settings
 from app.core.tokens import InvalidToken, decode_access
 from app.db import session as database
+from app.ingestion.storage import StorageUnavailable
 from app.security.resource_limits import enforce_resource
 from app.services import accounts
 from app.services import workspace as workspace_service
@@ -114,6 +115,16 @@ class SecureRoute(APIRoute):
                 response = await original(await self.prepare_request(request))
             except ApiProblem as exc:
                 response = error(exc.status, exc.code, exc.message)
+            except StorageUnavailable as exc:
+                logger.error(
+                    "Object storage unavailable; request_id=%s route=%s reason=%s",
+                    request_id,
+                    self.path,
+                    exc.reason,
+                )
+                response = error(
+                    503, "STORAGE_UNAVAILABLE", "Object storage unavailable."
+                )
             except RequestValidationError:
                 # FastAPI's default error includes rejected input (e.g. passwords).
                 response = error(422, "VALIDATION_ERROR", "Invalid request data.")
@@ -152,10 +163,20 @@ class SecureRoute(APIRoute):
             except SQLAlchemyError:
                 logger.error("Database operation failed; request_id=%s", request_id)
                 response = error(500, "INTERNAL_ERROR", "Internal server error.")
-            except Exception:
+            except Exception as exc:
                 # Do not log exception strings, request bodies,
                 # headers, or SQL bind values.
-                logger.error("API operation failed; request_id=%s", request_id)
+                frame = exc.__traceback__
+                while frame and frame.tb_next:
+                    frame = frame.tb_next
+                logger.error(
+                    "API operation failed; request_id=%s route=%s type=%s at=%s:%s",
+                    request_id,
+                    self.path,
+                    type(exc).__name__,
+                    frame.tb_frame.f_code.co_name if frame else "unknown",
+                    frame.tb_lineno if frame else 0,
+                )
                 response = error(500, "INTERNAL_ERROR", "Internal server error.")
             response.headers["Cache-Control"] = "no-store"
             response.headers["X-Request-ID"] = request_id

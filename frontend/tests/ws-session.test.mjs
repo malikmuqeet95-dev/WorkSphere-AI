@@ -20,6 +20,13 @@ const grant = (token = "test-access") => ({
   expires_in: 900,
 });
 const fail = (status) => new ApiError(status, "TEST", "test");
+test("storage errors include the support request ID without server details", () => {
+  const message = errorMessage(
+    new ApiError(503, "STORAGE_UNAVAILABLE", "private", "abc-123"),
+  );
+  assert.match(message, /Document storage.*abc-123/);
+  assert.doesNotMatch(message, /private/);
+});
 const base = "http://localhost:8000/api/v1";
 function harness(handler = () => undefined) {
   const calls = [];

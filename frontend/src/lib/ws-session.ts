@@ -56,6 +56,10 @@ export class ApiError extends Error {
 
 export function errorMessage(error: unknown): string {
   if (error instanceof ApiError) {
+    if (error.code === "STORAGE_UNAVAILABLE") {
+      const reference = error.requestId ? ` Request ID: ${error.requestId}` : "";
+      return "Document storage is unavailable. Contact your administrator." + reference;
+    }
     if (error.code === "CONNECTORS_MIGRATION")
       return "Connectors require database migration 0003_connectors.";
     if (error.code === "CONNECTORS_DISABLED")
